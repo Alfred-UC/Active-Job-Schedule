@@ -81,7 +81,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--brand-text); outline-offset: 2px; }
 a { color: var(--brand-text); text-underline-offset: 2px; }
-.wrap { max-width: 1280px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+@media (min-width: 1024px) { .wrap { padding-left: max(28px, env(safe-area-inset-left, 0px)); padding-right: max(28px, env(safe-area-inset-right, 0px)); } }
 .cond { font-stretch: 80%; }
 .muted { color: var(--ink-3); }
 .num { font-variant-numeric: tabular-nums; }
@@ -251,7 +252,7 @@ button.gn:hover { background: var(--surface-2); }
 .gr.job .cw { top: 11px; color: var(--ink-2); font-weight: 700; }
 .cw.free { color: var(--ink); }
 .cw.out { color: var(--over); box-shadow: inset 0 0 0 1.5px var(--over); border-radius: 4px; background: var(--over-soft); }
-.gwrap.months .cw { display: none; }
+.gwrap.tiny .cw { display: none; }
 .edge { position: absolute; top: 9px; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
 .edge.l { left: 6px; } .edge.r { right: 6px; }
 .nodate { position: absolute; top: 9px; left: 10px; font-size: 12px; color: var(--ink-3); font-style: italic; pointer-events: none; }
@@ -272,9 +273,9 @@ button.gn:hover { background: var(--surface-2); }
 .wlab.now { background: var(--now); color: var(--ink); font-weight: 800; box-shadow: inset 0 -3px 0 var(--bar); }
 .wlab.now small { color: var(--ink-2); }
 .wlab .hol { position: absolute; top: 2px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--warn-fill); }
-.gwrap.months .gwk { height: 8px; }
-.gwrap.months .wlab { height: 8px; border-left: 0; }
-.gwrap.months .wlab > * { display: none; }
+.gwrap.tiny .gwk { height: 8px; }
+.gwrap.tiny .wlab { height: 8px; border-left: 0; }
+.gwrap.tiny .wlab > * { display: none; }
 .gfoot { position: sticky; bottom: 0; z-index: 6; background: var(--surface); box-shadow: 0 -1px 0 var(--rule); }
 .gfoot .gr { min-height: 28px; }
 .gfoot .gn { z-index: 7; background: var(--surface); font-size: 12.5px; font-weight: 700; color: var(--ink-2); padding-left: 12px; border-bottom-color: var(--grid); }
@@ -285,7 +286,7 @@ button.fc:hover { background: var(--surface-2); }
 .fc.ok { background: var(--good-soft); color: var(--good); }
 .fc.zero { color: var(--ink-3); }
 .fc.def { color: var(--ink-3); font-weight: 500; }
-.gwrap.months .fc { font-size: 0; }
+.gwrap.tiny .fc { font-size: 0; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 10px 16px 12px; font-size: 12.5px; color: var(--ink-2); border-top: 1px solid var(--rule); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .lg { display: inline-block; width: 22px; height: 12px; border-radius: 3px; background: #c9d0d6; box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, .25); }
@@ -317,6 +318,7 @@ button.fc:hover { background: var(--surface-2); }
 .attn-list { margin-top: 6px; }
 .attn-help { margin: 4px 0 6px; color: var(--ink-3); font-size: 13.5px; }
 /* lookahead */
+.wkgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); gap: 18px; align-items: start; }
 .wkcard .card-head { margin-bottom: 10px; }
 .wkcard .when { font-size: 13px; color: var(--ink-3); font-weight: 600; }
 .meter { display: grid; gap: 6px; margin-bottom: 12px; }
@@ -1444,13 +1446,21 @@ function legendHtml() {
 }
 /** The Gantt: jobs and their activities by week, the crew in each week, and the workforce rows. */
 function gantt(o) {
-  var m = model(), u = state.ui, months = u.zoom === 'months' && !o.solo, ed = canEdit() && !months;
-  var phone = window.innerWidth <= 760, nw = phone ? 152 : 300, room = Math.min(window.innerWidth, 1280) - (phone ? 26 : 36) - nw;
-  var cw = months ? Math.max(phone ? 9 : 11, Math.min(20, Math.floor(room / o.n))) : Math.max(phone ? 31 : 34, Math.min(56, Math.floor(room / o.n))), pxd = cw / 7;
-  var from = o.from, n = o.n, to = from + 7 * n - 1, W = n * cw;
+  var m = model(), u = state.ui, months = u.zoom === 'months' && !o.solo;
+  // the weeks share the page's width: the name column takes what is left over, so the schedule reaches the right edge
+  var phone = window.innerWidth <= 760, nw = phone ? 152 : window.innerWidth >= 1600 ? 340 : 300;
+  var main = $('#main'), cs = main && getComputedStyle(main);
+  var width = main && main.clientWidth ? main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) : window.innerWidth - 32;
+  var room = width - 2 - nw - (o.solo ? 0 : scrollbarWidth()), minCw = months ? (phone ? 9 : 11) : (phone ? 31 : 34);
+  var n = o.n;
+  if (o.solo && room / n > 96) n = Math.ceil(room / 96);   // a short job's strip shows the weeks after it rather than very wide ones
+  // wide enough for numbers (tiny is false): bars cover whole weeks, as the workbook shaded them, and a week can be tapped
+  var cw = Math.max(minCw, Math.floor(room / n * 4) / 4), pxd = cw / 7, tiny = cw < 24, ed = canEdit() && !tiny;
+  if (cw > minCw) nw += Math.max(0, Math.floor(room - cw * n));
+  var from = o.from, to = from + 7 * n - 1, W = n * cw;
   var nx = (m.thisWk - from) * pxd, tx = (m.t - from) * pxd + pxd / 2 - 1;
   var lineStyle = 'width:' + W + 'px;--nx:' + nx + 'px;--tx:' + tx + 'px';
-  var h = '<div class="gwrap' + (months ? ' months' : '') + (o.solo ? ' solo' : '') + '" data-key="' + o.key + ':' + from + ':' + n + ':' + u.zoom + '" data-from="' + from + '" data-cw="' + cw + '" style="--cw:' + cw + 'px">' +
+  var h = '<div class="gwrap' + (months ? ' months' : '') + (tiny ? ' tiny' : '') + (o.solo ? ' solo' : '') + '" data-key="' + o.key + ':' + from + ':' + n + ':' + u.zoom + '" data-from="' + from + '" data-cw="' + cw + '" style="--cw:' + cw + 'px;--nw:' + nw + 'px">' +
     '<div class="gtable" role="table" aria-label="Schedule by week">';
   // header: months, then weeks
   var mh = '', wh = '', w, i;
@@ -1464,10 +1474,10 @@ function gantt(o) {
   for (i = 0; i < n; i++) {
     w = from + 7 * i;
     var hol = m.hol[isoDn(w)], tip = 'Week ' + weekNo(w) + ' · ' + fmtWeekRange(w) + (hol ? ' · ' + hol.map(function (x) { return x.name + ' ' + fmtDay(dn(x.date)); }).join(', ') : '');
-    wh += '<div class="wlab' + (w === m.thisWk ? ' now' : '') + '" style="left:' + (i * cw) + 'px" title="' + esc(tip) + '">' + (months ? '' : ud(w).getUTCDate() + '<small>' + weekNo(w) + '</small>') + (hol ? '<i class="hol"></i>' : '') + '</div>';
+    wh += '<div class="wlab' + (w === m.thisWk ? ' now' : '') + '" style="left:' + (i * cw) + 'px" title="' + esc(tip) + '">' + (tiny ? '' : ud(w).getUTCDate() + '<small>' + weekNo(w) + '</small>') + (hol ? '<i class="hol"></i>' : '') + '</div>';
   }
   h += '<div class="ghead" role="rowgroup"><div class="gr gmon"><div class="gn"></div><div class="gl" style="width:' + W + 'px">' + mh + '</div></div>' +
-    '<div class="gr gwk"><div class="gn">' + (months ? '' : 'Job / activity') + '</div><div class="gl" style="width:' + W + 'px">' + wh + '</div></div></div><div class="gbody" role="rowgroup">';
+    '<div class="gr gwk"><div class="gn">' + (tiny ? '' : 'Job / activity') + '</div><div class="gl" style="width:' + W + 'px">' + wh + '</div></div></div><div class="gbody" role="rowgroup">';
   var shownTot = {};
   o.jobs.forEach(function (j) {
     var J = m.job[j.id], col = !o.solo && u.collapsed[j.id], pmv = pmVars(j.pm), done = J.done + '/' + J.count;
@@ -1477,7 +1487,7 @@ function gantt(o) {
       '<span class="gstrip" style="' + pmv + '"></span><button type="button" class="tx" data-action="open-job" data-id="' + esc(j.id) + '" style="border:0;background:transparent;padding:0;text-align:left;font:inherit;color:inherit;min-width:0">' +
       '<span class="t">' + esc(j.name) + '</span><span class="m">' + esc(meta) + '</span></button></div>' +
       '<div class="gl" style="' + lineStyle + '">';
-    if (J.s !== null) h += months ? barBox(J.s, J.e, from, to, pxd, W, 'sumbar', '') : barBox(monDn(J.s), monDn(J.e) + 6, from, to, pxd, W, 'sumbar', '');
+    if (J.s !== null) h += tiny ? barBox(J.s, J.e, from, to, pxd, W, 'sumbar', '') : barBox(monDn(J.s), monDn(J.e) + 6, from, to, pxd, W, 'sumbar', '');
     if (col) Object.keys(J.crewWeeks).forEach(function (wk) { var x = dn(wk); if (x >= from && x <= to) h += '<span class="cw" style="left:' + ((x - from) / 7 * cw) + 'px">' + fmtN(J.crewWeeks[wk]) + '</span>'; });
     h += '</div></div>';
     Object.keys(J.crewWeeks).forEach(function (wk) { shownTot[wk] = (shownTot[wk] || 0) + J.crewWeeks[wk]; });
@@ -1491,7 +1501,7 @@ function gantt(o) {
         '<div class="gl' + (ed ? ' ed' : '') + '" data-aid="' + esc(a.id) + '" style="' + lineStyle + ';' + pmv + '" title="' + esc(a.name + (x.s !== null ? ' · ' + fmtRange(x.s, x.e) : '') + (crewText(x) ? ' · ' + crewText(x) : '')) + '">';
       if (x.s === null) h += '<span class="nodate">No dates yet</span>';
       else if (x.milestone && x.s >= from && x.s <= to) h += '<span class="dia" style="left:' + ((x.s - from) * pxd + pxd / 2) + 'px"></span>';
-      else if (!x.milestone) h += months ? barBox(x.s, x.e, from, to, pxd, W, 'bar' + (k.cls === 'lead' ? ' lead' : k.cls === 'office' ? ' office' : ''), a.pct)
+      else if (!x.milestone) h += tiny ? barBox(x.s, x.e, from, to, pxd, W, 'bar' + (k.cls === 'lead' ? ' lead' : k.cls === 'office' ? ' office' : ''), a.pct)
         : barBox(monDn(x.s), monDn(x.e) + 6, from, to, pxd, W, 'bar' + (k.cls === 'lead' ? ' lead' : k.cls === 'office' ? ' office' : ''), a.pct);
       if (x.s !== null && (x.e < from || x.s > to)) h += '<span class="edge ' + (x.e < from ? 'l' : 'r') + '">' + (x.e < from ? '‹ ' + fmtD(x.e, { year: true }) : fmtD(x.s, { year: true }) + ' ›') + '</span>';
       x.weeks.forEach(function (wk) {
@@ -1515,7 +1525,7 @@ function gantt(o) {
     if (o.solo) { var js = shownTot[key2] || 0; r0 += '<span class="fc' + (js ? '' : ' zero') + '" style="' + L + '">' + (js ? fmtN(js) : '') + '</span>'; }
     if (filtered) { var fs = shownTot[key2] || 0; r0 += '<span class="fc' + (fs ? '' : ' zero') + '" style="' + L + '">' + (fs ? fmtN(fs) : '') + '</span>'; }
     r1 += '<span class="fc' + (sch ? '' : ' zero') + '" style="' + L + '" title="' + esc(tip2) + '">' + (sch ? fmtN(sch) : '0') + '</span>';
-    r2 += (canEdit() && !months ? '<button type="button" class="fc' + (own ? '' : ' def') + '" style="' + L + '" data-action="cap" data-w="' + w + '" title="Total workforce, week of ' + esc(fmtD(w, { year: true })) + (own ? '' : ' (the usual ' + fmtN(state.data.settings.workforce) + ')') + '. Tap to change.">' + fmtN(cap) + '</button>'
+    r2 += (ed ? '<button type="button" class="fc' + (own ? '' : ' def') + '" style="' + L + '" data-action="cap" data-w="' + w + '" title="Total workforce, week of ' + esc(fmtD(w, { year: true })) + (own ? '' : ' (the usual ' + fmtN(state.data.settings.workforce) + ')') + '. Tap to change.">' + fmtN(cap) + '</button>'
       : '<span class="fc' + (own ? '' : ' def') + '" style="' + L + '" title="' + esc(tip2) + '">' + fmtN(cap) + '</span>');
     r3 += '<span class="fc ' + (av < 0 ? 'over' : av > 0 ? 'ok' : 'zero') + '" style="' + L + '" title="' + esc(tip2) + '">' + fmtN(av) + '</span>';
   }
@@ -1527,6 +1537,16 @@ function gantt(o) {
     row('Available', r3, 'Total workforce less the weekly workforce; red when the schedule needs more workers than there are') +
     '</div></div></div>';
   return h;
+}
+var sbw = null;
+function scrollbarWidth() {   // 0 where scroll bars float over the page (Mac, phones), about 17 on Windows
+  if (sbw !== null) return sbw;
+  try {
+    var d = document.createElement('div');
+    d.style.cssText = 'position:absolute;top:-200px;left:0;width:100px;height:100px;overflow:scroll;visibility:hidden';
+    document.body.appendChild(d); sbw = d.offsetWidth - d.clientWidth; document.body.removeChild(d);
+  } catch (e) { sbw = 17; }
+  return sbw;
 }
 function barBox(s, e, from, to, pxd, W, cls, pct) {
   if (e < from || s > to) return '';
@@ -1547,8 +1567,9 @@ function viewWeek() {
     '<span class="seg" role="group" aria-label="Weeks">' + [1, 2, 3, 4, 6].map(function (k) { return '<button type="button" data-action="look-n" data-v="' + k + '" aria-pressed="' + (N === k) + '">' + k + ' wk</button>'; }).join('') + '</span></div>' +
     '<div class="grp"><button type="button" class="btn sm" data-action="print-week"' + (PREVIEW ? ' disabled title="Print from the GitHub version"' : '') + '>' + ICON.print + 'Print</button></div></div>' +
     '<p class="muted" style="margin:10px 0 0;font-size:13.5px">' + (N === 1 ? 'One week' : N + '-week lookahead') + ' from ' + esc(fmtD(from, { year: true })) + ': who is on which job, starts and finishes, and what is still waiting on material.</p></section>';
+  h += '<div class="wkgrid">';
   for (var i = 0; i < N; i++) h += weekCard(from + 7 * i, m);
-  return h + '</div>';
+  return h + '</div></div>';
 }
 function weekData(w, m) {
   var d = state.data, out = [], quiet = [], wk = isoDn(w);
@@ -1647,7 +1668,7 @@ function mountChart() {
   var maxV = Math.max.apply(null, weeks.map(function (x) { return Math.max(x.s, x.c); }).concat([5]));
   var step = maxV <= 10 ? 2 : maxV <= 25 ? 5 : maxV <= 60 ? 10 : 20, top = Math.ceil(maxV / step) * step + (Math.ceil(maxV / step) * step === maxV ? step : 0);
   var avail = Math.max(box.clientWidth, 320), padL = 34, padR = 104, padT = 14, padB = 30, H = 260;
-  var slot = Math.max(13, Math.min(40, (avail - padL - padR) / N)), Wd = padL + padR + slot * N, ph = H - padT - padB;
+  var slot = Math.max(13, (avail - padL - padR) / N), Wd = padL + padR + slot * N, ph = H - padT - padB;
   var y = function (v) { return padT + ph - v / top * ph; }, bw = Math.min(24, Math.max(7, slot - 4));
   var s = '<svg width="' + Wd + '" height="' + H + '" role="img" aria-label="Workers scheduled each week against the total workforce">';
   for (var g = 0; g <= top; g += step) s += '<line x1="' + padL + '" x2="' + (Wd - padR + 8) + '" y1="' + y(g) + '" y2="' + y(g) + '" stroke="var(--grid)" stroke-width="1"/><text x="' + (padL - 6) + '" y="' + (y(g) + 4) + '" text-anchor="end">' + g + '</text>';
@@ -2571,7 +2592,7 @@ document.addEventListener('click', function (e) {
   var gl = e.target.closest('.gl[data-aid]');
   if (gl && !e.target.closest('[data-action]')) {
     var wrap = gl.closest('.gwrap'), cw = +wrap.dataset.cw, from = +wrap.dataset.from;
-    if (canEdit() && !wrap.classList.contains('months')) {
+    if (canEdit() && !wrap.classList.contains('tiny')) {
       var x = e.clientX - gl.getBoundingClientRect().left, i = Math.floor(x / cw);
       formCrewCell(gl.dataset.aid, from + 7 * i);
     } else formActivity(gl.dataset.aid);
