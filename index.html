@@ -136,6 +136,7 @@ a { color: var(--brand-text); text-underline-offset: 2px; }
 .card h3 { margin: 0; font-size: 15px; font-weight: 700; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .card-head p { margin: 2px 0 0; color: var(--ink-3); font-size: 13.5px; }
+.card-head.keep > div:first-child { flex: 1 1 240px; min-width: 0; }   /* long text beside buttons: the buttons stay on the right while there is room */
 .banner { margin: 16px auto 0; }
 .banner .note { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
 .cols2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
@@ -480,6 +481,8 @@ details summary { cursor: pointer; font-weight: 700; }
   border: 0; border-bottom: 1px solid var(--rule); background: transparent; border-radius: 6px; text-align: left; font: inherit; color: inherit; }
 .lrow:last-child { border-bottom: 0; }
 .lrow:hover { background: var(--surface-2); }
+.lrow.static { cursor: default; }
+.lrow.static:hover { background: none; }
 .lrow .t { font-weight: 600; overflow-wrap: anywhere; }
 .lrow .s { color: var(--ink-3); font-size: 13px; }
 .lrow .n { color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -643,7 +646,7 @@ details summary { cursor: pointer; font-weight: 700; }
 var CONFIG = { mode: 'live' };   // the preview copy has mode 'preview' and the workbook's data in SEED
 var SEED = null;
 var PREVIEW = CONFIG.mode === 'preview' && !!SEED;
-var SCHEMA = { app: 'job-schedule', version: '1.0.0' };
+var SCHEMA = { app: 'job-schedule', version: '1.1.0' };
 var KEYS = { conn: 'ajs.conn.v1', cache: 'ajs.cache.v1', outbox: 'ajs.outbox.v1', ui: 'ajs.ui.v1', me: 'ajs.me.v1', preview: 'ajs.preview.v1' };
 var STATUS = ['Active', 'On hold', 'Complete'];
 var KINDS = [
@@ -797,7 +800,7 @@ function normData(raw) {
   var S = raw.settings || {};
   var d = {
     jobs: (raw.jobs || []).map(function (j) {
-      return { id: str(j.id), name: str(j.name).trim(), pm: str(j.pm).trim(), foreman: str(j.foreman).trim(), status: normStatus(j.status), notes: str(j.notes), sort: numOr(j.sort, 0), _row: +j._row || 0 };
+      return { id: str(j.id), name: str(j.name).trim(), pm: str(j.pm).trim(), status: normStatus(j.status), notes: str(j.notes), sort: numOr(j.sort, 0), _row: +j._row || 0 };
     }).filter(function (j) { return j.id; }),
     activities: (raw.activities || []).map(function (a) {
       var o = { id: str(a.id), jobId: str(a.jobId), name: str(a.name).trim(), kind: normKind(a.kind), start: isIso(a.start) ? a.start : '', end: isIso(a.end) ? a.end : '',
@@ -811,7 +814,6 @@ function normData(raw) {
         wasEnd: isIso(c.wasEnd) ? c.wasEnd : '', nowStart: isIso(c.nowStart) ? c.nowStart : '', nowEnd: isIso(c.nowEnd) ? c.nowEnd : '', reason: str(c.reason), by: str(c.by) };
     }).filter(function (c) { return c.id; }),
     pms: (raw.pms || []).filter(function (p) { return p && str(p.name).trim(); }).map(function (p) { return { id: str(p.id), name: str(p.name).trim(), role: str(p.role), color: hexOk(p.color) }; }),
-    foremen: (raw.foremen || []).filter(function (f) { return f && str(f.name).trim(); }).map(function (f) { return { id: str(f.id), name: str(f.name).trim(), notes: str(f.notes) }; }),
     holidays: (raw.holidays || []).filter(function (h) { return h && isIso(h.date); }).map(function (h) { return { id: str(h.id), date: h.date, name: str(h.name), comments: str(h.comments) }; }),
     settings: { company: str(S.company).trim(), workforce: numOr(S.workforce, 20) >= 0 ? numOr(S.workforce, 20) : 20 }
   };
@@ -845,7 +847,7 @@ function normData(raw) {
 }
 var addSeq = 0;
 function findIn(rows, id) { for (var i = 0; i < rows.length; i++) if (rows[i].id === id) return rows[i]; return null; }
-var TABLE = { jobs: 1, activities: 1, changes: 1, pms: 1, foremen: 1, holidays: 1 };
+var TABLE = { jobs: 1, activities: 1, changes: 1, pms: 1, holidays: 1 };
 function normOne(t, row) { var w = {}; w[t] = [row]; return normData(w)[t][0]; }
 /** The same change the Google Sheet will make, made here right away. */
 function applyOp(d, op) {
@@ -893,7 +895,7 @@ function capOf(w, d) { d = d || state.data; var x = d.weeks[isoDn(w)]; return x 
 function model() {
   var t = todayDn();
   if (memo.v === version && memo.day === t && memo.m) return memo.m;
-  var d = state.data, thisWk = monDn(t), m = { t: t, thisWk: thisWk, act: {}, job: {}, tot: {}, totJob: {}, pm: {}, foremen: {}, hol: {}, names: [] };
+  var d = state.data, thisWk = monDn(t), m = { t: t, thisWk: thisWk, act: {}, job: {}, tot: {}, totJob: {}, pm: {}, hol: {}, names: [] };
   d.pms.forEach(function (p, i) { m.pm[keyOf(p.name)] = { name: p.name, role: p.role, color: p.color || PM_COLORS[i % PM_COLORS.length], given: !!p.color, id: p.id }; });
   d.holidays.forEach(function (h) { var w = isoDn(monDn(dn(h.date))); (m.hol[w] = m.hol[w] || []).push(h); });
   var names = {};
@@ -934,7 +936,6 @@ function model() {
     J.workersNow = J.crewWeeks[wk] || 0;
     J.workersNext = J.crewWeeks[nx] || 0;
     J.pm = m.pm[keyOf(j.pm)] || null;
-    if (j.foreman) (m.foremen[keyOf(j.foreman)] = m.foremen[keyOf(j.foreman)] || []).push(j.id);
   });
   m.orphanCrew = orphanCrew;
   m.attn = attention(m, d, jobs);
@@ -943,7 +944,7 @@ function model() {
 }
 /** What needs a look: the lists behind "Needs attention". */
 function attention(m, d, jobs) {
-  var A = { behind: [], start: [], nocrew: [], over: [], foreman: [], checks: [] };
+  var A = { behind: [], start: [], nocrew: [], over: [], checks: [] };
   var live = function (j) { return j && j.status === 'Active'; };
   jobs.forEach(function (j) {
     var J = m.job[j.id];
@@ -956,7 +957,6 @@ function attention(m, d, jobs) {
       if (x.reversed) A.checks.push({ kind: 'reversed', x: x });
       if (x.a._bad) A.checks.push({ kind: 'bad', x: x });
     });
-    if (live(j) && !j.foreman && (J.workersNow || J.workersNext)) A.foreman.push(J);
     if (j.pm && !m.pm[keyOf(j.pm)]) A.checks.push({ kind: 'pm', J: J });
   });
   A.behind.sort(function (a, b) { return a.e - b.e; });
@@ -967,7 +967,7 @@ function attention(m, d, jobs) {
   for (var w = m.thisWk; w <= last; w += 7) { var n = m.tot[isoDn(w)] || 0, c = capOf(w, d); if (n > c) A.over.push({ w: w, n: n, cap: c }); }
   if (m.orphanCrew) A.checks.push({ kind: 'orphan', n: m.orphanCrew });
   if (d.offDay.length) A.checks.push({ kind: 'offday', n: d.offDay.length });
-  A.count = A.behind.length + A.start.length + A.nocrew.length + A.over.length + A.foreman.length + A.checks.length;
+  A.count = A.behind.length + A.start.length + A.nocrew.length + A.over.length + A.checks.length;
   return A;
 }
 function pmOf(name) { return name ? model().pm[keyOf(name)] || null : null; }
@@ -1228,7 +1228,6 @@ function renderPlates(job) {
   if (!job || !state.ready) { el.innerHTML = ''; return; }
   var J = model().job[job.id], h = '';
   h += '<span class="plate"><span class="k">PM</span> <span class="v">' + esc(job.pm || 'None') + '</span></span> ';
-  h += '<span class="plate"><span class="k">Foreman</span> <span class="v">' + esc(job.foreman || 'None') + '</span></span> ';
   if (job.status !== 'Active') h += '<span class="plate"><span class="k">Status</span> <span class="v">' + esc(job.status) + '</span></span> ';
   if (J && J.s !== null) h += '<span class="plate"><span class="k">Dates</span> <span class="v">' + esc(fmtRange(J.s, J.e)) + '</span></span> ';
   if (J && (J.workersNow || job.status === 'Active')) h += '<span class="plate"><span class="k">This week</span> <span class="v">' + esc(workers(J.workersNow)) + '</span></span>';
@@ -1356,7 +1355,7 @@ function viewLoading() {
 /* =========================================================== jobs shown on the schedule */
 function jobMatches(j, q, m) {
   if (!q) return true;
-  var hay = [j.name, j.pm, j.foreman, j.notes].concat(m.job[j.id].acts.map(function (x) { return x.a.name; })).join(' ').toLowerCase();
+  var hay = [j.name, j.pm, j.notes].concat(m.job[j.id].acts.map(function (x) { return x.a.name; })).join(' ').toLowerCase();
   return q.split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; });
 }
 function sortJobs(list, how, m) {
@@ -1431,7 +1430,7 @@ function viewSchedule() {
     STATUS.map(function (s) { return '<button type="button" class="fchip" data-action="st-filter" data-k="' + esc(s) + '" aria-pressed="' + !!u.st[s] + '">' + esc(s) + ' <span class="n">' + (stCount[s] || 0) + '</span></button>'; }).join('') +
     '<button type="button" class="fchip" data-action="undated" aria-pressed="' + !!u.undated + '" title="Activities with no dates yet, such as Punchlist and Closeout">No dates <span class="n">' + undated + '</span></button>' +
     '</div></div><div class="fline show-s"><span class="flabel">Order</span>' + sortSelect('sortSel2', 'sel') + '</div>' +
-    '<div class="fline grow"><input type="search" class="search" id="qSearch" placeholder="Find a job, activity, PM or foreman" value="' + esc(u.q) + '" autocomplete="off" aria-label="Find"></div></div>';
+    '<div class="fline grow"><input type="search" class="search" id="qSearch" placeholder="Find a job, activity or PM" value="' + esc(u.q) + '" autocomplete="off" aria-label="Find"></div></div>';
   if (!jobs.length) {
     h += '<p class="gnote">' + (state.data.jobs.length ? 'No job matches these filters.' : 'No jobs yet.') + '</p></section>';
     return h;
@@ -1481,7 +1480,7 @@ function gantt(o) {
   var shownTot = {};
   o.jobs.forEach(function (j) {
     var J = m.job[j.id], col = !o.solo && u.collapsed[j.id], pmv = pmVars(j.pm), done = J.done + '/' + J.count;
-    var meta = [j.pm || 'No PM', j.foreman || (j.status === 'Active' ? 'no foreman' : ''), j.status !== 'Active' ? j.status : '', J.count ? done + ' done' : ''].filter(Boolean).join(' · ');
+    var meta = [j.pm || 'No PM', j.status !== 'Active' ? j.status : '', J.count ? done + ' done' : ''].filter(Boolean).join(' · ');
     h += '<div class="gr job' + (j.status === 'Complete' ? ' closed' : '') + '" role="row">' +
       '<div class="gn" role="rowheader">' + (o.solo ? '' : '<button type="button" class="gchev" data-action="collapse" data-id="' + esc(j.id) + '" aria-expanded="' + !col + '" aria-label="' + (col ? 'Show' : 'Hide') + ' the activities of ' + esc(j.name) + '">' + ICON.chev + '</button>') +
       '<span class="gstrip" style="' + pmv + '"></span><button type="button" class="tx" data-action="open-job" data-id="' + esc(j.id) + '" style="border:0;background:transparent;padding:0;text-align:left;font:inherit;color:inherit;min-width:0">' +
@@ -1600,7 +1599,7 @@ function weekCard(w, m) {
     var j = o.j;
     h += '<div class="lkjob"><span class="gstrip" style="' + pmVars(j.pm) + '"></span><div>' +
       '<div class="lkhead"><button type="button" data-action="open-job" data-id="' + esc(j.id) + '">' + esc(j.name) + '</button><b>' + esc(workers(o.n)) + '</b></div>' +
-      '<div class="lkmeta"><span>PM ' + esc(j.pm || 'none') + '</span>' + (j.foreman ? '<span>Foreman ' + esc(j.foreman) + '</span>' : '<span class="pill warn">No foreman</span>') + '</div>' +
+      '<div class="lkmeta"><span>PM ' + esc(j.pm || 'none') + '</span></div>' +
       o.rows.map(function (r) {
         var x = r.x, tags = [];
         if (x.s !== null && x.s >= w && x.s <= w + 6) tags.push('<span class="pill info">Starts ' + esc(fmtDay(x.s)) + '</span>');
@@ -1724,7 +1723,6 @@ var ATTN = [
   { k: 'start', label: 'Not started', help: 'Field work that should be underway by its dates but shows 0% complete.' },
   { k: 'nocrew', label: 'No crew', help: 'Field work with dates still to come and no crew entered, so the weekly workforce doesn\'t count it.' },
   { k: 'over', label: 'Over capacity', help: 'Weeks ahead where the crews add up to more than the total workforce.' },
-  { k: 'foreman', label: 'No foreman', help: 'Active jobs with a crew this week or next and no foreman.' },
   { k: 'checks', label: 'Data checks', help: 'Entries that don\'t add up: crew outside an activity\'s dates, or dates the sheet couldn\'t read.' }
 ];
 function viewJobs() {
@@ -1741,7 +1739,7 @@ function viewJobs() {
   d.jobs.forEach(function (j) { if (jobMatches(j, q, m)) { var k = j.pm ? keyOf(j.pm) : '~'; counts[k] = (counts[k] || 0) + 1; } });
   var list = d.jobs.filter(function (j) { return jobMatches(j, q, m) && (!u.jpm || (u.jpm === '~' ? !j.pm : keyOf(j.pm) === u.jpm)); });
   sortJobs(list, 'order', m);
-  h += '<section class="card"><div class="toolbar"><div class="grp" style="flex:1 1 260px"><input type="search" class="search" id="jSearch" placeholder="Find a job, activity, PM or foreman" value="' + esc(u.jq) + '" autocomplete="off"></div>' +
+  h += '<section class="card"><div class="toolbar"><div class="grp" style="flex:1 1 260px"><input type="search" class="search" id="jSearch" placeholder="Find a job, activity or PM" value="' + esc(u.jq) + '" autocomplete="off"></div>' +
     (canEdit() ? '<div class="grp"><button type="button" class="btn primary" data-action="new-job">' + ICON.plus + 'New job</button></div>' : '') + '</div>' +
     '<div class="filters"><div class="frow"><span class="flabel">PM</span><div class="fchips scroll">' + pmChips('jpm-filter', u.jpm, counts) + '</div></div></div></section>';
   var groups = [['Active', 'Active'], ['On hold', 'On hold'], ['Complete', 'Complete']];
@@ -1767,9 +1765,8 @@ function jobCard(j, m) {
   else if (j.status !== 'Complete' && J.undated === J.count) nowTxt = '<div class="now"><span class="k">Next</span><span class="muted">No dates yet</span></div>';
   var late = J.acts.filter(function (x) { return x.st === 'late'; }).length;
   if (late && j.status === 'Active') bits.push('<span class="pill over">' + late + ' past ' + plural(late, 'its end', 'their end') + '</span>');
-  if (!j.foreman && j.status === 'Active' && (J.workersNow || J.workersNext)) bits.push('<span class="pill warn">No foreman</span>');
   return '<button type="button" class="pcard' + (j.status === 'Complete' ? ' closed' : '') + '" data-action="open-job" data-id="' + esc(j.id) + '" style="' + pmVars(j.pm) + '">' +
-    '<div class="top"><span class="who">' + esc((j.pm || 'No PM') + (j.foreman ? ' · ' + j.foreman : '')) + '</span>' + (j.status === 'On hold' ? '<span class="pill warn">On hold</span>' : '') + '</div>' +
+    '<div class="top"><span class="who">' + esc(j.pm || 'No PM') + '</span>' + (j.status === 'On hold' ? '<span class="pill warn">On hold</span>' : '') + '</div>' +
     '<div class="name">' + esc(j.name) + '</div>' + nowTxt +
     '<div class="row"><span>' + (J.s !== null ? 'Dates' : 'Activities') + '</span><b>' + esc(J.s !== null ? fmtRange(J.s, J.e) : String(J.count)) + '</b></div>' +
     '<div class="foot"><span>' + J.done + ' of ' + J.count + ' done</span>' + (J.undated ? '<span>' + J.undated + ' without dates</span>' : '') + bits.join('') + '</div></button>';
@@ -1789,7 +1786,6 @@ function attentionCard(m) {
 function attnRow(k, it, m) {
   var jobName = function (x) { var J = m.job[x.a.jobId]; return J ? J.j.name : ''; };
   if (k === 'over') return '<button type="button" class="rowbtn arow" data-action="open-week" data-w="' + it.w + '"><span><span class="t">Week of ' + esc(fmtD(it.w, { year: true })) + '</span><span class="s">' + fmtN(it.n) + ' scheduled, ' + fmtN(it.cap) + ' in the workforce</span></span><span class="r"><span class="pill over">Over by ' + fmtN(it.n - it.cap) + '</span></span></button>';
-  if (k === 'foreman') return '<button type="button" class="rowbtn arow" data-action="open-job-settings" data-id="' + esc(it.j.id) + '"><span><span class="t">' + esc(it.j.name) + '</span><span class="s">PM ' + esc(it.j.pm || 'none') + ' · ' + esc(workers(it.workersNow)) + ' this week, ' + esc(workers(it.workersNext)) + ' next</span></span><span class="r"><small>Set a foreman</small></span></button>';
   if (k === 'checks') {
     var x = it.x, t = '', s = '';
     if (it.kind === 'outside') { t = jobName(x) + ': ' + x.a.name; s = it.x.outside.length + ' ' + plural(it.x.outside.length, 'week') + ' of crew outside ' + (x.s !== null ? fmtRange(x.s, x.e) : 'its dates') + ': ' + it.x.outside.map(function (w) { return fmtD(dn(w)) + ' (' + fmtN(x.crew[w]) + ')'; }).slice(0, 4).join(', ') + (it.x.outside.length > 4 ? '...' : ''); }
@@ -1862,7 +1858,7 @@ function viewJobChanges(j) {
 function viewJobSettings(j) {
   var edit = canEdit(), m = model(), J = m.job[j.id], d = state.data;
   var order = sortJobs(d.jobs.slice(), 'order', m), idx = order.indexOf(j);
-  var h = '<div class="stack"><section class="card"><div class="card-head"><div><h2>Job details</h2><p>The name, PM, foreman and status, as on the Jobs tab of the sheet.</p></div></div>' +
+  var h = '<div class="stack"><section class="card"><div class="card-head"><div><h2>Job details</h2><p>The name, PM and status, as on the Jobs tab of the sheet.</p></div></div>' +
     '<form id="jobForm" class="inline-form" novalidate data-id="' + esc(j.id) + '"><div class="fields">' + jobFields(j, !edit, '') +
     '</div><div class="form-err" id="jobErr" role="alert"></div>' + (edit ? '<div class="btnrow"><button type="submit" class="btn primary">Save job</button></div>' : '') + '</form></section>';
   if (edit) {
@@ -1878,10 +1874,9 @@ function viewJobSettings(j) {
   return h + '</div>';
 }
 function jobFields(j, dis, prefix) {
-  var d = state.data, pms = d.pms.map(function (p) { return p.name; }), fm = d.foremen.map(function (f) { return f.name; });
+  var d = state.data, pms = d.pms.map(function (p) { return p.name; });
   return fieldHtml({ prefix: prefix, name: 'name', label: 'Job', value: j.name, full: true, disabled: dis }) +
     fieldHtml({ prefix: prefix, name: 'pm', label: 'PM', value: j.pm, list: pms, disabled: dis, placeholder: 'Pick or type', help: pms.length ? '' : 'Add PMs in Settings to give them colors' }) +
-    fieldHtml({ prefix: prefix, name: 'foreman', label: 'Foreman', value: j.foreman, list: fm, disabled: dis, placeholder: 'Pick or type' }) +
     fieldHtml({ prefix: prefix, name: 'status', label: 'Status', type: 'select', options: STATUS, value: j.status, disabled: dis, help: 'Complete jobs drop off the schedule until you show them' }) +
     fieldHtml({ prefix: prefix, name: 'notes', label: 'Notes', type: 'textarea', value: j.notes, full: true, disabled: dis });
 }
@@ -1906,7 +1901,7 @@ function viewSettings() {
   var dup = {}, dupMsg = '';
   d.pms.forEach(function (p) { if (p.color) { (dup[p.color] = dup[p.color] || []).push(p.name); } });
   Object.keys(dup).forEach(function (c) { if (dup[c].length > 1) dupMsg += (dupMsg ? '; ' : '') + dup[c].join(' and ') + ' share a color'; });
-  h += '<section class="card"><div class="card-head"><div><h2>PMs</h2><p>Each PM\'s color marks their jobs, as the workbook colored its rows.</p></div>' + (edit ? '<button type="button" class="btn sm" data-action="new-pm">' + ICON.plus + 'Add</button>' : '') + '</div>' +
+  h += '<section class="card"><div class="card-head keep"><div><h2>PMs</h2><p>Each PM\'s color marks their jobs, as the workbook colored its rows.</p></div>' + (edit ? '<button type="button" class="btn sm" data-action="new-pm">' + ICON.plus + 'Add</button>' : '') + '</div>' +
     (dupMsg ? '<p class="form-note" style="margin:0 0 8px">' + esc(dupMsg) + ', so their jobs look alike. Tap one to change it.</p>' : '');
   d.pms.forEach(function (p) {
     var open = d.jobs.filter(function (j) { return keyOf(j.pm) === keyOf(p.name) && j.status !== 'Complete'; }).length, mp = m.pm[keyOf(p.name)];
@@ -1915,28 +1910,25 @@ function viewSettings() {
   });
   if (!d.pms.length) h += '<p class="empty">No PMs yet.</p>';
   h += '</section>';
-  // foremen
-  h += '<section class="card"><div class="card-head"><div><h2>Foremen</h2><p>Suggested when you set a job\'s foreman.</p></div>' + (edit ? '<button type="button" class="btn sm" data-action="new-foreman">' + ICON.plus + 'Add</button>' : '') + '</div>';
-  d.foremen.forEach(function (f) {
-    var open = d.jobs.filter(function (j) { return keyOf(j.foreman) === keyOf(f.name) && j.status !== 'Complete'; }).length;
-    h += '<button type="button" class="lrow" data-action="edit-foreman" data-id="' + esc(f.id) + '"><span></span><span><span class="t">' + esc(f.name) + '</span>' + (f.notes ? '<span class="s" style="display:block">' + esc(f.notes) + '</span>' : '') + '</span><span class="n">' + open + ' open ' + plural(open, 'job') + '</span></button>';
-  });
-  if (!d.foremen.length) h += '<p class="empty">No foremen yet.</p>';
-  h += '</section>';
-  // holidays
-  var hol = d.holidays.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }), yNow = yearOf(m.t), years = {};
+  // holidays: this year and next
+  var hol = d.holidays.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }), years = {}, plan = holidayPlan();
   hol.forEach(function (x) { var y = +x.date.slice(0, 4); (years[y] = years[y] || []).push(x); });
-  h += '<section class="card"><div class="card-head"><div><h2>Holidays</h2><p>Marked with a dot on the schedule\'s week headers and in the lookahead.</p></div>' + (edit ? '<button type="button" class="btn sm" data-action="new-holiday">' + ICON.plus + 'Add</button>' : '') + '</div>';
-  var ys = Object.keys(years).map(Number).sort();
-  var showYears = ys.filter(function (y) { return y >= yNow; });
-  showYears.forEach(function (y) {
+  h += '<section class="card"><div class="card-head keep"><div><h2>Holidays</h2><p>' + plan.y0 + ' and ' + plan.y1 + '. A dot marks them on the schedule\'s week headers and in the lookahead.</p></div>' +
+    (edit ? '<div class="btnrow"><button type="button" class="btn sm" data-action="refresh-holidays">Refresh</button><button type="button" class="btn sm" data-action="new-holiday">' + ICON.plus + 'Add</button></div>' : '') + '</div>';
+  if (edit && (plan.add || plan.fix || plan.rm)) {
+    var bits = [];
+    if (plan.add) bits.push(plan.add + ' ' + plural(plan.add, 'holiday') + ' of ' + plan.y0 + '–' + plan.y1 + ' ' + plural(plan.add, 'is', 'are') + ' missing');
+    if (plan.fix) bits.push(plan.fix + ' ' + plural(plan.fix, 'date') + ' to fix');
+    if (plan.old) bits.push(plan.old === 1 ? '1 from another year to take out' : plan.old + ' from other years to take out');
+    if (plan.twice) bits.push(plan.twice + ' listed twice');
+    h += '<p class="form-note warn" style="margin:0 0 8px">' + esc(bits.join('; ')) + '. Tap <b>Refresh</b>.</p>';
+  }
+  Object.keys(years).map(Number).sort().forEach(function (y) {
     h += '<div class="yearh">' + y + '</div>' + years[y].map(function (x) {
       return '<button type="button" class="lrow" data-action="edit-holiday" data-id="' + esc(x.id) + '"><span class="n" style="min-width:86px">' + esc(fmtDay(dn(x.date))) + '</span><span><span class="t">' + esc(x.name) + '</span>' + (x.comments ? '<span class="s" style="display:block">' + esc(x.comments) + '</span>' : '') + '</span><span></span></button>';
     }).join('');
   });
-  var pastN = hol.length - showYears.reduce(function (s, y) { return s + years[y].length; }, 0);
-  if (pastN) h += '<p class="muted" style="margin:10px 0 0;font-size:13px">' + pastN + ' earlier ' + plural(pastN, 'holiday') + ' are kept in the sheet.</p>';
-  if (!hol.length) h += '<p class="empty">No holidays yet.</p>';
+  if (!hol.length) h += '<p class="empty">No holidays yet.' + (edit ? ' Tap <b>Refresh</b> for ' + plan.y0 + ' and ' + plan.y1 + '.' : '') + '</p>';
   h += '</section></div></div></div>';
   return h;
 }
@@ -1963,7 +1955,7 @@ function sheetCard() {
     (edit && state.server.viewKey ? '<button type="button" class="btn" data-action="copy-view-link">Copy view-only link</button>' : '') +
     '<button type="button" class="btn" data-action="show-key">Show key</button>' +
     '<button type="button" class="btn danger" data-action="disconnect">Disconnect this device</button></div>' +
-    (edit ? '<p class="muted" style="margin:12px 0 0;font-size:13px">A view-only link lets a foreman or the office look at the schedule and the lookahead without changing anything. Send links privately: they contain the key.</p>' : '') + '</section>';
+    (edit ? '<p class="muted" style="margin:12px 0 0;font-size:13px">A view-only link lets the field or the office look at the schedule and the lookahead without changing anything. Send links privately: they contain the key.</p>' : '') + '</section>';
 }
 
 /* =========================================================== forms */
@@ -2232,7 +2224,7 @@ function formCapacity(w) {
 /* ----- a job: new, or moved */
 function formNewJob() {
   var d = state.data, u = state.ui, pm = u.pm && u.pm !== '~' ? (d.pms.filter(function (p) { return keyOf(p.name) === u.pm; })[0] || {}).name : '';
-  var j = { name: '', pm: pm || '', foreman: '', status: 'Active', notes: '' };
+  var j = { name: '', pm: pm || '', status: 'Active', notes: '' };
   var body = jobFields(j, false, 'f_') +
     '<div class="field full"><span class="label">Activities to start with</span><div style="display:grid;gap:6px;margin-top:2px">' +
     NEW_JOB_STEPS.map(function (s, i) { return checkHtml('step' + i, esc(s.name) + ' <span class="muted" style="font-size:13px">' + esc(kindOf(s.kind).label) + '</span>', s.on); }).join('') + '</div>' +
@@ -2244,7 +2236,7 @@ function formNewJob() {
       if (!v.name) return 'Give the job a name.';
       if (d.jobs.some(function (x) { return keyOf(x.name) === keyOf(v.name); })) return 'There is already a job called "' + v.name + '".';
       var id = uid('j'), sort = d.jobs.length ? Math.max.apply(null, d.jobs.map(function (x) { return x.sort; })) + 1 : 1;
-      var ops = [add('jobs', { id: id, name: v.name, pm: v.pm, foreman: v.foreman, status: v.status, notes: v.notes, sort: sort })], n = 0;
+      var ops = [add('jobs', { id: id, name: v.name, pm: v.pm, status: v.status, notes: v.notes, sort: sort })], n = 0;
       NEW_JOB_STEPS.forEach(function (s, i) { if (v['step' + i]) ops.push(add('activities', { id: uid('a'), jobId: id, name: s.name, kind: s.kind, start: '', end: '', pct: '', notes: '', sort: ++n })); });
       closeModal(true);
       commit(ops, '"' + v.name + '" added');
@@ -2310,7 +2302,7 @@ function saveJob(f) {
   if (!v.name) { err.textContent = 'Give the job a name.'; return; }
   if (state.data.jobs.some(function (x) { return x.id !== id && keyOf(x.name) === keyOf(v.name); })) { err.textContent = 'There is already a job called "' + v.name + '".'; return; }
   err.textContent = '';
-  var row = { name: v.name, pm: v.pm, foreman: v.foreman, status: v.status, notes: v.notes }, patch = {};
+  var row = { name: v.name, pm: v.pm, status: v.status, notes: v.notes }, patch = {};
   Object.keys(row).forEach(function (k) { if (String(j[k]) !== String(row[k])) patch[k] = row[k]; });
   if (!Object.keys(patch).length) { toast('Nothing changed'); return; }
   commit([upd('jobs', id, patch)], 'Job saved', [upd('jobs', id, before(j, patch))]);
@@ -2323,7 +2315,7 @@ function moveJob(id, dir) {
   commit(ops, '"' + j.name + '" moved ' + (dir < 0 ? 'up' : 'down'), undo);
 }
 
-/* ----- lists: PMs, foremen, holidays */
+/* ----- lists: PMs, holidays */
 function formPM(id) {
   var d = state.data, p = id ? findIn(d.pms, id) : null, m = model();
   var used = d.pms.map(function (x) { return x.color; }), next = PM_COLORS.filter(function (c) { return used.indexOf(c) < 0; })[0] || PM_COLORS[0];
@@ -2355,21 +2347,99 @@ function formPM(id) {
     }
   });
 }
-function formForeman(id) {
-  var d = state.data, f0 = id ? findIn(d.foremen, id) : null, cur = f0 || { name: '', notes: '' };
-  var inUse = f0 ? d.jobs.filter(function (j) { return keyOf(j.foreman) === keyOf(f0.name); }).length : 0;
+/* ----- holidays for this year and next, the way the workbook listed them */
+var HOLIDAYS = [
+  { key: 'newyear', name: 'New Year\'s Day', match: ['new year\'s day', 'new years day', 'new year\'s', 'new year', 'new years'] },
+  { key: 'easter', name: 'Easter', match: ['easter', 'easter monday'] },
+  { key: 'memorial', name: 'Memorial Day', match: ['memorial day'] },
+  { key: 'independence', name: 'Independence Day', match: ['independence day', 'fourth of july', '4th of july', 'july 4th', 'july 4'] },
+  { key: 'labor', name: 'Labor Day', match: ['labor day', 'labour day'] },
+  { key: 'thanksgiving', name: 'Thanksgiving', match: ['thanksgiving', 'thanksgiving day'] },
+  { key: 'christmas', name: 'Christmas', match: ['christmas', 'christmas day'] }
+];
+function holKey(name) {
+  var k = keyOf(name).replace(/[\u2018\u2019]/g, '\'');
+  for (var i = 0; i < HOLIDAYS.length; i++) if (HOLIDAYS[i].match.indexOf(k) >= 0) return HOLIDAYS[i].key;
+  return '';
+}
+function easterDn(y) {   // Easter Sunday (the Gregorian computus)
+  var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  var h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  var mo = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  return Math.round(Date.UTC(y, mo - 1, day) / DAY);
+}
+function nthDay(y, mo, dow, n) {   // the nth weekday (0 = Sunday) of a month, or the last one with n = -1
+  if (n > 0) { var first = Math.round(Date.UTC(y, mo, 1) / DAY); return first + (dow - ud(first).getUTCDay() + 7) % 7 + 7 * (n - 1); }
+  var last = Math.round(Date.UTC(y, mo + 1, 0) / DAY); return last - (ud(last).getUTCDay() - dow + 7) % 7;
+}
+/** The day off: a holiday on a Saturday or Sunday is taken the Friday before, as the workbook did (Jul 3, 2026; Dec 24, 2027). */
+function dayOff(n) { var wd = ud(n).getUTCDay(); return wd === 6 ? n - 1 : wd === 0 ? n - 2 : n; }
+function holidaysOf(y) {
+  var fixed = function (key, mo, day, label) {
+    var real = Math.round(Date.UTC(y, mo, day) / DAY), off = dayOff(real);
+    return { key: key, y: y, date: off, comment: off === real ? '' : label + ' is a ' + (ud(real).getUTCDay() === 6 ? 'Saturday' : 'Sunday') + ': off the Friday before' };
+  };
+  return [
+    fixed('newyear', 0, 1, 'Jan 1, ' + y),
+    { key: 'easter', y: y, date: easterDn(y) + 1, comment: 'Easter Monday' },
+    { key: 'memorial', y: y, date: nthDay(y, 4, 1, -1), comment: 'Last Monday in May' },
+    fixed('independence', 6, 4, 'July 4'),
+    { key: 'labor', y: y, date: nthDay(y, 8, 1, 1), comment: '1st Monday in September' },
+    { key: 'thanksgiving', y: y, date: nthDay(y, 10, 4, 4), comment: '4th Thursday in November' },
+    fixed('christmas', 11, 25, 'Dec 25')
+  ];
+}
+/** What Refresh would do: the holidays off this year and next (by the day taken off), other years taken out, your own days in those years kept. */
+function holidayPlan() {
+  var y0 = yearOf(todayDn()), y1 = y0 + 1, lo = Math.round(Date.UTC(y0, 0, 1) / DAY), hi = Math.round(Date.UTC(y1, 11, 31) / DAY);
+  var want = [];
+  [y0, y1, y1 + 1].forEach(function (y) { holidaysOf(y).forEach(function (x) { if (x.date >= lo && x.date <= hi) want.push(x); }); });
+  var have = state.data.holidays, used = {}, ops = [], undo = [], list = [], P = { y0: y0, y1: y1, add: 0, fix: 0, rm: 0, old: 0, twice: 0, keep: 0, gone: {} };
+  var yearOfHol = function (x) { var d = dn(x.date), k = holKey(x.name); return k === 'newyear' && ud(d).getUTCMonth() === 11 ? yearOf(d) + 1 : yearOf(d); };
+  want.forEach(function (w) {
+    var name = HOLIDAYS.filter(function (x) { return x.key === w.key; })[0].name;
+    var hit = have.filter(function (x) { return !used[x.id] && holKey(x.name) === w.key && yearOfHol(x) === w.y; })[0], st = 'new';
+    if (hit) {
+      used[hit.id] = true; st = 'same';
+      if (hit.date !== isoDn(w.date)) {
+        var patch = { date: isoDn(w.date), comments: w.comment };
+        ops.push(upd('holidays', hit.id, patch)); undo.push(upd('holidays', hit.id, before(hit, patch))); P.fix++; st = 'fixed';
+      }
+    } else {
+      var id = uid('h');
+      ops.push(add('holidays', { id: id, date: isoDn(w.date), name: name, comments: w.comment })); undo.push(del('holidays', id)); P.add++;
+    }
+    list.push({ date: w.date, name: hit ? hit.name : name, comment: st === 'same' ? hit.comments : w.comment, st: st, was: st === 'fixed' ? dn(hit.date) : null });
+  });
+  have.forEach(function (x) {
+    if (used[x.id]) return;
+    var d = dn(x.date), out = d < lo || d > hi;
+    if (out || holKey(x.name)) {   // another year, or a second copy of a holiday already listed
+      ops.push(del('holidays', x.id)); undo.push(add('holidays', { id: x.id, date: x.date, name: x.name, comments: x.comments })); P.rm++;
+      if (out) { P.old++; P.gone[yearOf(d)] = true; } else P.twice++;
+    } else { P.keep++; list.push({ date: d, name: x.name, comment: x.comments, st: 'own' }); }
+  });
+  list.sort(function (a, b) { return a.date - b.date; });
+  P.ops = ops; P.undo = undo; P.list = list;
+  return P;
+}
+function formRefreshHolidays() {
+  var P = holidayPlan(), body = '<p class="form-note">The holidays the workbook listed, for ' + P.y0 + ' and ' + P.y1 + ': New Year\'s Day, Easter Monday, Memorial Day, Independence Day, Labor Day, Thanksgiving and Christmas. One that falls on a weekend is taken the Friday before.</p>';
+  var y = null;
+  P.list.forEach(function (x) {
+    var yy = yearOf(x.date);
+    if (yy !== y) { body += '<div class="yearh" style="grid-column:1/-1">' + yy + '</div>'; y = yy; }
+    var tag = x.st === 'new' ? '<span class="pill info">Added</span>' : x.st === 'fixed' ? '<span class="pill warn">Was ' + esc(fmtDay(x.was)) + '</span>' : x.st === 'own' ? '<span class="pill mute">Yours, kept</span>' : '';
+    body += '<div class="lrow static" style="grid-column:1/-1"><span class="n" style="min-width:86px">' + esc(fmtDay(x.date)) + '</span><span><span class="t">' + esc(x.name) + '</span>' + (x.comment ? '<span class="s" style="display:block">' + esc(x.comment) + '</span>' : '') + '</span><span>' + tag + '</span></div>';
+  });
+  var why = Object.keys(P.gone).sort().concat(P.twice ? [P.twice + ' listed twice'] : []);
+  var sum = [P.add + ' added', P.fix + ' ' + plural(P.fix, 'date') + ' fixed', P.rm + ' taken out' + (why.length ? ' (' + why.join(', ') + ')' : '')];
+  body += '<div class="sumline">' + esc(sum.join(' · ')) + '</div>';
   openModal({
-    title: f0 ? f0.name : 'Add a foreman', narrow: true,
-    body: fieldHtml({ name: 'name', label: 'Foreman', value: cur.name, full: true }) + fieldHtml({ name: 'notes', label: 'Notes', value: cur.notes, full: true, placeholder: 'Crew, phone, a sub...' }),
-    onDelete: f0 ? function () { commit([del('foremen', f0.id)], f0.name + ' removed from the list' + (inUse ? '; ' + inUse + ' ' + plural(inUse, 'job keeps', 'jobs keep') + ' the name' : '')); } : null, deleteLabel: 'Remove',
-    onSubmit: function (f) {
-      var v = formValues(f);
-      if (!v.name) return 'Enter the foreman\'s name.';
-      if (d.foremen.some(function (x) { return x !== f0 && keyOf(x.name) === keyOf(v.name); })) return v.name + ' is already on the list.';
-      if (!f0) { commit([add('foremen', { id: uid('f'), name: v.name, notes: v.notes })], v.name + ' added'); return; }
-      var ops = [upd('foremen', f0.id, { name: v.name, notes: v.notes })], undo = [upd('foremen', f0.id, { name: f0.name, notes: f0.notes })];
-      if (keyOf(f0.name) !== keyOf(v.name)) d.jobs.forEach(function (j) { if (keyOf(j.foreman) === keyOf(f0.name)) { ops.push(upd('jobs', j.id, { foreman: v.name })); undo.push(upd('jobs', j.id, { foreman: j.foreman })); } });
-      commit(ops, v.name + ' saved', undo);
+    title: 'Refresh holidays', sub: P.y0 + ' and ' + P.y1, body: body, submit: P.ops.length ? 'Refresh' : 'Done',
+    onSubmit: function () {
+      if (!P.ops.length) return;
+      commit(P.ops, 'Holidays refreshed for ' + P.y0 + ' and ' + P.y1, P.undo);
     }
   });
 }
@@ -2417,7 +2487,7 @@ function printSchedule() {
   };
   jobs.forEach(function (j, ji) {
     var J = m.job[j.id];
-    h += '<tr class="job"><td class="c">' + (ji + 1) + '</td><td>' + esc(j.name) + ' <span style="font-weight:400">· ' + esc([j.pm, j.foreman].filter(Boolean).join(' · ')) + '</span></td><td>' + esc(J.s !== null ? fmtUS(J.s) : '') + '</td><td>' + esc(J.e !== null ? fmtUS(J.e) : '') + '</td><td></td><td class="n">' + (j.status === 'Complete' ? '100%' : '') + '</td>';
+    h += '<tr class="job"><td class="c">' + (ji + 1) + '</td><td>' + esc(j.name) + (j.pm ? ' <span style="font-weight:400">· ' + esc(j.pm) + '</span>' : '') + '</td><td>' + esc(J.s !== null ? fmtUS(J.s) : '') + '</td><td>' + esc(J.e !== null ? fmtUS(J.e) : '') + '</td><td></td><td class="n">' + (j.status === 'Complete' ? '100%' : '') + '</td>';
     for (i = 0; i < n; i++) h += '<td class="w"></td>';
     h += '</tr>';
     J.acts.forEach(function (x, ai) {
@@ -2444,11 +2514,11 @@ function printWeek() {
   for (var i = 0; i < N; i++) {
     var w = from + 7 * i, D = weekData(w, m), av = D.cap - D.sch, hol = m.hol[isoDn(w)] || [];
     h += '<div class="lkw"><h2><span>' + esc(fmtWeekRange(w)) + ' · Week ' + weekNo(w) + (hol.length ? ' · ' + hol.map(function (x) { return esc(x.name); }).join(', ') : '') + '</span><span>' + fmtN(D.sch) + ' of ' + fmtN(D.cap) + ' workers · ' + (av < 0 ? 'over by ' + fmtN(-av) : fmtN(av) + ' available') + '</span></h2>' +
-      '<table><colgroup><col style="width:30%"><col style="width:13%"><col style="width:9%"><col style="width:33%"><col style="width:15%"></colgroup><thead><tr><th>Job</th><th>Foreman</th><th>PM</th><th>Activity</th><th style="text-align:right">Workers</th></tr></thead><tbody>';
-    if (!D.jobs.length) h += '<tr><td colspan="5">No crew scheduled.</td></tr>';
+      '<table><colgroup><col style="width:34%"><col style="width:11%"><col style="width:40%"><col style="width:15%"></colgroup><thead><tr><th>Job</th><th>PM</th><th>Activity</th><th style="text-align:right">Workers</th></tr></thead><tbody>';
+    if (!D.jobs.length) h += '<tr><td colspan="4">No crew scheduled.</td></tr>';
     D.jobs.forEach(function (o) {
       o.rows.forEach(function (r, ri) {
-        h += '<tr>' + (ri ? '<td></td><td></td><td></td>' : '<td><b>' + esc(o.j.name) + '</b></td><td>' + esc(o.j.foreman || '—') + '</td><td>' + esc(o.j.pm || '—') + '</td>') +
+        h += '<tr>' + (ri ? '<td></td><td></td>' : '<td><b>' + esc(o.j.name) + '</b></td><td>' + esc(o.j.pm || '—') + '</td>') +
           '<td>' + esc(r.x.a.name) + ' <span style="color:#666">' + esc(r.x.s !== null ? fmtRange(r.x.s, r.x.e) : '') + '</span></td><td style="text-align:right"><b>' + fmtN(r.c) + '</b></td></tr>';
       });
     });
@@ -2644,8 +2714,7 @@ document.addEventListener('click', function (e) {
   else if (a === 'swatch') { $('#f_color').value = el.dataset.v; $('#f_pick').value = el.dataset.v.toLowerCase(); $$('.swatches button').forEach(function (b) { b.setAttribute('aria-pressed', String(b === el)); }); }
   else if (a === 'new-pm') formPM(null);
   else if (a === 'edit-pm') formPM(el.dataset.id);
-  else if (a === 'new-foreman') formForeman(null);
-  else if (a === 'edit-foreman') formForeman(el.dataset.id);
+  else if (a === 'refresh-holidays') formRefreshHolidays();
   else if (a === 'new-holiday') formHoliday(null);
   else if (a === 'edit-holiday') formHoliday(el.dataset.id);
   else if (a === 'print-schedule') printSchedule();
