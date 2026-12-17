@@ -205,7 +205,7 @@ a { color: var(--brand-text); text-underline-offset: 2px; }
 .fline.grow { flex: 1 1 240px; }
 .fline .search { min-height: 36px; }
 .gnote { padding: 8px 16px 0; font-size: 13px; color: var(--ink-3); }
-.gwrap { --nw: 300px; --cw: 34px; position: relative; overflow: auto; margin-top: 12px; border-top: 1px solid var(--rule);
+.gwrap { --nw: 300px; --cw: 34px; --dw: 0px; position: relative; overflow: auto; margin-top: 12px; border-top: 1px solid var(--rule);
   max-height: calc(100vh - 250px); max-height: calc(100dvh - 250px); min-height: 340px; overscroll-behavior: contain; background: var(--surface); }
 .gwrap.months { --cw: 11px; }
 .gwrap.solo { max-height: none; min-height: 0; }
@@ -218,6 +218,18 @@ button.gn:hover { background: var(--surface-2); }
 .gn .t { display: block; font-size: 14px; font-weight: 600; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gn .m { display: block; font-size: 12px; color: var(--ink-3); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .gn .tx { min-width: 0; flex: 1; }
+/* Start and End: sticky like the names, and the strong rule moves to the right of End */
+.gd { position: sticky; left: var(--nw); z-index: 3; flex: none; width: var(--dw); display: flex; align-items: center; justify-content: center; padding: 0 4px;
+  background: var(--surface); border-right: 1px solid var(--grid); border-bottom: 1px solid var(--grid); font-size: 12.5px; color: var(--ink-2);
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gd.e { left: calc(var(--nw) + var(--dw)); border-right-color: var(--rule); }
+.gwrap.dates .gn { border-right-color: var(--grid); }
+.gwrap.dates .gn.all { width: calc(var(--nw) + 2 * var(--dw)); border-right-color: var(--rule); }
+.gd .nd { color: var(--ink-3); }
+.gr.act .gd[data-action] { cursor: pointer; }
+.gr.act:hover > .gn, .gr.act:hover > .gd { background: var(--surface-2); }
+.gr.act.done .gd { color: var(--ink-3); }
+.gd.late { color: var(--over); font-weight: 700; }
 .gl { position: relative; flex: none; border-bottom: 1px solid var(--grid);
   background-image: linear-gradient(var(--today), var(--today)), linear-gradient(var(--now), var(--now)), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
   background-size: 2px 100%, var(--cw) 100%, var(--cw) 100%; background-repeat: no-repeat, no-repeat, repeat-x;
@@ -227,6 +239,8 @@ button.gn:hover { background: var(--surface-2); }
 .gr.job .gn { background: var(--surface-2); padding-left: 6px; }
 .gr.job .gl { background-color: var(--surface-2); }
 .gr.job .gn .t { font-weight: 800; font-size: 14.5px; }
+.gr.job .gd { background: var(--surface-2); color: var(--ink); font-weight: 700; }
+.gr.job.closed .gd { color: var(--ink-2); }
 .gr.job.closed .gn .t { color: var(--ink-2); }
 .gstrip { width: 4px; align-self: stretch; border-radius: 3px; background: var(--pmc, var(--track)); flex: none; box-shadow: inset 0 0 0 1px var(--pmb, transparent); }
 .gchev { border: 0; background: transparent; width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--ink-3); flex: none; padding: 0; }
@@ -262,6 +276,8 @@ button.gn:hover { background: var(--surface-2); }
 .ghead .gr { min-height: 0; }
 .ghead .gn { z-index: 7; background: var(--surface); border-bottom-color: var(--rule); align-items: flex-end; font-size: 12.5px; color: var(--ink-3); font-weight: 600; }
 .ghead .gl { background: var(--surface); border-bottom-color: var(--rule); }
+.ghead .gd { z-index: 7; background: var(--surface); border-bottom-color: var(--rule); align-items: flex-end; padding-bottom: 5px; font-size: 12.5px; color: var(--ink-3); font-weight: 600; }
+.gmon .gd { border-bottom: 0; }
 .gmon { height: 24px; }
 .gmon .gl { background-image: none; }
 .gmon .gn { border-bottom: 0; }
@@ -280,6 +296,7 @@ button.gn:hover { background: var(--surface-2); }
 .gfoot { position: sticky; bottom: 0; z-index: 6; background: var(--surface); box-shadow: 0 -1px 0 var(--rule); }
 .gfoot .gr { min-height: 28px; }
 .gfoot .gn { z-index: 7; background: var(--surface); font-size: 12.5px; font-weight: 700; color: var(--ink-2); padding-left: 12px; border-bottom-color: var(--grid); }
+.gwrap.dates .gfoot .gn.all { border-right-color: var(--rule); }
 .gfoot .gl { background-image: linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: var(--cw) 100%; background-repeat: repeat-x; }
 .fc { position: absolute; top: 0; height: 100%; width: var(--cw); display: grid; place-items: center; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink-2); border: 0; background: transparent; padding: 0; }
 button.fc:hover { background: var(--surface-2); }
@@ -1447,19 +1464,21 @@ function legendHtml() {
 function gantt(o) {
   var m = model(), u = state.ui, months = u.zoom === 'months' && !o.solo;
   // the weeks share the page's width: the name column takes what is left over, so the schedule reaches the right edge
-  var phone = window.innerWidth <= 760, nw = phone ? 152 : window.innerWidth >= 1600 ? 340 : 300;
+  // Start and End sit in columns beside the names, as in the workbook; a phone keeps them under the name, where the weeks need the room
+  var phone = window.innerWidth <= 760, dates = !phone, dw = dates ? 68 : 0;
+  var nw = phone ? 152 : window.innerWidth >= 1600 ? 300 : window.innerWidth >= 1200 ? 270 : 230;
   var main = $('#main'), cs = main && getComputedStyle(main);
   var width = main && main.clientWidth ? main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) : window.innerWidth - 32;
-  var room = width - 2 - nw - (o.solo ? 0 : scrollbarWidth()), minCw = months ? (phone ? 9 : 11) : (phone ? 31 : 34);
+  var room = width - 2 - nw - 2 * dw - (o.solo ? 0 : scrollbarWidth()), minCw = months ? (phone ? 9 : 11) : (phone ? 31 : 30);
   var n = o.n;
   if (o.solo && room / n > 96) n = Math.ceil(room / 96);   // a short job's strip shows the weeks after it rather than very wide ones
   // wide enough for numbers (tiny is false): bars cover whole weeks, as the workbook shaded them, and a week can be tapped
   var cw = Math.max(minCw, Math.floor(room / n * 4) / 4), pxd = cw / 7, tiny = cw < 24, ed = canEdit() && !tiny;
-  if (cw > minCw) nw += Math.max(0, Math.floor(room - cw * n));
+  if (cw > minCw) nw += Math.max(0, Math.floor((room - cw * n) * 4) / 4);   // to the quarter pixel, so the weeks end at the right edge
   var from = o.from, to = from + 7 * n - 1, W = n * cw;
   var nx = (m.thisWk - from) * pxd, tx = (m.t - from) * pxd + pxd / 2 - 1;
   var lineStyle = 'width:' + W + 'px;--nx:' + nx + 'px;--tx:' + tx + 'px';
-  var h = '<div class="gwrap' + (months ? ' months' : '') + (tiny ? ' tiny' : '') + (o.solo ? ' solo' : '') + '" data-key="' + o.key + ':' + from + ':' + n + ':' + u.zoom + '" data-from="' + from + '" data-cw="' + cw + '" style="--cw:' + cw + 'px;--nw:' + nw + 'px">' +
+  var h = '<div class="gwrap' + (months ? ' months' : '') + (tiny ? ' tiny' : '') + (o.solo ? ' solo' : '') + (dates ? ' dates' : '') + '" data-key="' + o.key + ':' + from + ':' + n + ':' + u.zoom + '" data-from="' + from + '" data-cw="' + cw + '" style="--cw:' + cw + 'px;--nw:' + nw + 'px;--dw:' + dw + 'px">' +
     '<div class="gtable" role="table" aria-label="Schedule by week">';
   // header: months, then weeks
   var mh = '', wh = '', w, i;
@@ -1475,16 +1494,17 @@ function gantt(o) {
     var hol = m.hol[isoDn(w)], tip = 'Week ' + weekNo(w) + ' · ' + fmtWeekRange(w) + (hol ? ' · ' + hol.map(function (x) { return x.name + ' ' + fmtDay(dn(x.date)); }).join(', ') : '');
     wh += '<div class="wlab' + (w === m.thisWk ? ' now' : '') + '" style="left:' + (i * cw) + 'px" title="' + esc(tip) + '">' + (tiny ? '' : ud(w).getUTCDate() + '<small>' + weekNo(w) + '</small>') + (hol ? '<i class="hol"></i>' : '') + '</div>';
   }
-  h += '<div class="ghead" role="rowgroup"><div class="gr gmon"><div class="gn"></div><div class="gl" style="width:' + W + 'px">' + mh + '</div></div>' +
-    '<div class="gr gwk"><div class="gn">' + (tiny ? '' : 'Job / activity') + '</div><div class="gl" style="width:' + W + 'px">' + wh + '</div></div></div><div class="gbody" role="rowgroup">';
+  var heads = '<div class="gn" role="columnheader">Job / activity</div>' + (dates ? '<div class="gd" role="columnheader">Start</div><div class="gd e" role="columnheader">End</div>' : ''), blank = '<div class="gn' + (dates ? ' all' : '') + '"></div>';
+  h += '<div class="ghead" role="rowgroup"><div class="gr gmon" role="row">' + (tiny ? heads : blank) + '<div class="gl" style="width:' + W + 'px">' + mh + '</div></div>' +
+    '<div class="gr gwk" role="row">' + (tiny ? blank : heads) + '<div class="gl" style="width:' + W + 'px">' + wh + '</div></div></div><div class="gbody" role="rowgroup">';
   var shownTot = {};
   o.jobs.forEach(function (j) {
     var J = m.job[j.id], col = !o.solo && u.collapsed[j.id], pmv = pmVars(j.pm), done = J.done + '/' + J.count;
     var meta = [j.pm || 'No PM', j.status !== 'Active' ? j.status : '', J.count ? done + ' done' : ''].filter(Boolean).join(' · ');
     h += '<div class="gr job' + (j.status === 'Complete' ? ' closed' : '') + '" role="row">' +
       '<div class="gn" role="rowheader">' + (o.solo ? '' : '<button type="button" class="gchev" data-action="collapse" data-id="' + esc(j.id) + '" aria-expanded="' + !col + '" aria-label="' + (col ? 'Show' : 'Hide') + ' the activities of ' + esc(j.name) + '">' + ICON.chev + '</button>') +
-      '<span class="gstrip" style="' + pmv + '"></span><button type="button" class="tx" data-action="open-job" data-id="' + esc(j.id) + '" style="border:0;background:transparent;padding:0;text-align:left;font:inherit;color:inherit;min-width:0">' +
-      '<span class="t">' + esc(j.name) + '</span><span class="m">' + esc(meta) + '</span></button></div>' +
+      '<span class="gstrip" style="' + pmv + '"></span><button type="button" class="tx" data-action="open-job" data-id="' + esc(j.id) + '" title="' + esc(j.name) + '" style="border:0;background:transparent;padding:0;text-align:left;font:inherit;color:inherit;min-width:0">' +
+      '<span class="t">' + esc(j.name) + '</span><span class="m">' + esc(meta) + '</span></button></div>' + (dates ? dateCells(J.s, J.e, false, '') : '') +
       '<div class="gl" style="' + lineStyle + '">';
     if (J.s !== null) h += tiny ? barBox(J.s, J.e, from, to, pxd, W, 'sumbar', '') : barBox(monDn(J.s), monDn(J.e) + 6, from, to, pxd, W, 'sumbar', '');
     if (col) Object.keys(J.crewWeeks).forEach(function (wk) { var x = dn(wk); if (x >= from && x <= to) h += '<span class="cw" style="left:' + ((x - from) / 7 * cw) + 'px">' + fmtN(J.crewWeeks[wk]) + '</span>'; });
@@ -1494,9 +1514,11 @@ function gantt(o) {
     J.acts.forEach(function (x) {
       if (x.s === null && !x.weeks.length && !u.undated && !o.solo) return;
       var a = x.a, k = kindOf(a.kind);
-      var ameta = x.s === null ? 'No dates' : fmtRange(x.s, x.e) + (x.e > x.s ? ' · ' + fmtN(weeksOf(x.s, x.e)) + ' wk' : '') + (a.pct !== null ? ' · ' + pctText(a) : '');
-      h += '<div class="gr act' + (x.st === 'done' ? ' done' : '') + '" role="row"><button type="button" class="gn" role="rowheader" data-action="open-act" data-id="' + esc(a.id) + '" title="' + esc(a.name + ' · ' + k.label) + '">' +
-        '<span class="tx"><span class="t">' + esc(a.name) + '</span><span class="m">' + esc(ameta) + '</span></span></button>' +
+      var ameta = dates ? [x.s !== null && x.e > x.s ? fmtN(weeksOf(x.s, x.e)) + ' wk' : '', pctText(a)].filter(Boolean).join(' · ')
+        : x.s === null ? 'No dates' : fmtRange(x.s, x.e) + (x.e > x.s ? ' · ' + fmtN(weeksOf(x.s, x.e)) + ' wk' : '') + (a.pct !== null ? ' · ' + pctText(a) : '');
+      var late = x.st === 'late' && j.status === 'Active';
+      h += '<div class="gr act' + (x.st === 'done' ? ' done' : '') + (late ? ' late' : '') + '" role="row"><button type="button" class="gn" role="rowheader" data-action="open-act" data-id="' + esc(a.id) + '" title="' + esc(a.name + ' · ' + k.label) + '">' +
+        '<span class="tx"><span class="t">' + esc(a.name) + '</span>' + (ameta ? '<span class="m">' + esc(ameta) + '</span>' : '') + '</span></button>' + (dates ? dateCells(x.s, x.e, late, a.id) : '') +
         '<div class="gl' + (ed ? ' ed' : '') + '" data-aid="' + esc(a.id) + '" style="' + lineStyle + ';' + pmv + '" title="' + esc(a.name + (x.s !== null ? ' · ' + fmtRange(x.s, x.e) : '') + (crewText(x) ? ' · ' + crewText(x) : '')) + '">';
       if (x.s === null) h += '<span class="nodate">No dates yet</span>';
       else if (x.milestone && x.s >= from && x.s <= to) h += '<span class="dia" style="left:' + ((x.s - from) * pxd + pxd / 2) + 'px"></span>';
@@ -1528,7 +1550,7 @@ function gantt(o) {
       : '<span class="fc' + (own ? '' : ' def') + '" style="' + L + '" title="' + esc(tip2) + '">' + fmtN(cap) + '</span>');
     r3 += '<span class="fc ' + (av < 0 ? 'over' : av > 0 ? 'ok' : 'zero') + '" style="' + L + '" title="' + esc(tip2) + '">' + fmtN(av) + '</span>';
   }
-  var row = function (label, cells, title) { return '<div class="gr" role="row"><div class="gn" role="rowheader"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + label + '</div><div class="gl" style="width:' + W + 'px">' + cells + '</div></div>'; };
+  var row = function (label, cells, title) { return '<div class="gr" role="row"><div class="gn' + (dates ? ' all' : '') + '" role="rowheader"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + label + '</div><div class="gl" style="width:' + W + 'px">' + cells + '</div></div>'; };
   h += '<div class="gfoot" role="rowgroup">' +
     (o.solo ? row('This job', r0, 'Workers on this job each week') : filtered ? row('Jobs shown', r0, 'Workers on the jobs the filters show') : '') +
     row('Weekly workforce', r1, 'Workers scheduled each week on every job') +
@@ -1536,6 +1558,15 @@ function gantt(o) {
     row('Available', r3, 'Total workforce less the weekly workforce; red when the schedule needs more workers than there are') +
     '</div></div></div>';
   return h;
+}
+/** A row's Start and End cells, in the print's MM/DD/YY. On an activity they open it, like its name. */
+function dateCells(s, e, late, aid) {
+  var cell = function (n, cls, tip) {
+    return '<div class="gd' + cls + '" role="cell"' + (aid ? ' data-action="open-act" data-id="' + esc(aid) + '"' : '') + (tip ? ' title="' + esc(tip) + '"' : '') + '>' +
+      (n === null ? '<span class="nd" aria-label="No date">–</span>' : fmtUS(n)) + '</div>';
+  };
+  var long = function (n) { return n === null ? '' : DOW[ud(n).getUTCDay()] + ' ' + fmtD(n, { year: true }); };
+  return cell(s, '', long(s)) + cell(e, ' e' + (late ? ' late' : ''), late ? long(e) + ': past its end and not 100% done' : long(e));
 }
 var sbw = null;
 function scrollbarWidth() {   // 0 where scroll bars float over the page (Mac, phones), about 17 on Windows
