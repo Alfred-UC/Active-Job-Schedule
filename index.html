@@ -398,6 +398,8 @@ button.fc:hover { background: var(--surface-2); }
 .pcard:hover { border-color: var(--ink-3); border-top-color: var(--pmc, var(--ink-3)); }
 .pcard .top { display: flex; justify-content: space-between; gap: 8px; align-items: center; min-height: 21px; }
 .pcard .who { font-stretch: 84%; font-weight: 700; font-size: 13px; color: var(--ink-2); letter-spacing: .02em; overflow-wrap: anywhere; }
+.pcard .topr { display: inline-flex; align-items: center; gap: 8px; }
+.pcard .jno { font-stretch: 84%; font-weight: 700; font-size: 12.5px; color: var(--ink-3); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
 .pcard .name { font-weight: 700; font-size: 16.5px; line-height: 1.25; overflow-wrap: anywhere; text-wrap: balance; }
 .pcard .row { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .pcard .row b { color: var(--ink); font-weight: 700; text-align: right; }
@@ -663,16 +665,16 @@ details summary { cursor: pointer; font-weight: 700; }
 var CONFIG = { mode: 'live' };   // the preview copy has mode 'preview' and the workbook's data in SEED
 var SEED = null;
 var PREVIEW = CONFIG.mode === 'preview' && !!SEED;
-var SCHEMA = { app: 'job-schedule', version: '1.1.0' };
+var SCHEMA = { app: 'job-schedule', version: '1.2.0' };
 var KEYS = { conn: 'ajs.conn.v1', cache: 'ajs.cache.v1', outbox: 'ajs.outbox.v1', ui: 'ajs.ui.v1', me: 'ajs.me.v1', preview: 'ajs.preview.v1' };
 var STATUS = ['Active', 'On hold', 'Complete'];
 var KINDS = [
   { key: 'Field', label: 'Field work', cls: 'fw', help: 'Installs, mockups, punchlist: needs a crew', opt: 'Field work (needs a crew)' },
-  { key: 'Lead time', label: 'Lead time', cls: 'lead', help: 'Waiting on material', opt: 'Lead time (waiting on material)' },
+  { key: 'Lead time', label: 'Lead time', cls: 'lead', help: 'Waiting on material', opt: 'Lead time (moving to the Project Tracker)', old: true },
   { key: 'Office', label: 'Office', cls: 'office', help: 'Shop drawings, approvals, PO, closeout', opt: 'Office (drawings, approvals, closeout)' },
   { key: 'Milestone', label: 'Milestone', cls: 'milestone', help: 'One day: a site walk, a delivery', opt: 'Milestone (one day)' }
 ];
-var KIND_RULES = [['Lead time', /lead\s*time/i], ['Milestone', /^receive|deliver|site\s*walk/i],
+var KIND_RULES = [['Milestone', /^receive|deliver|site\s*walk/i],
   ['Office', /shop\s*draw|approval|deadline|submittal|pre-?construction|closeout|\bpo\b/i]];
 var COMPANIES = [
   { key: 'asf', name: 'Architectural System Fabricators', short: 'ASF', aliases: ['Architectural System Fabricators LLC', 'Architectural Systems Fabricators'] },
@@ -680,10 +682,10 @@ var COMPANIES = [
 ].map(function (c) { return { key: c.key, name: c.name, short: c.short, match: [c.name, c.short].concat(c.aliases).map(companyKey) }; });
 /* Row tints for PMs, in the workbook's style: light enough to read dark text on. */
 var PM_COLORS = ['#83CCEB', '#FFE593', '#92EAD5', '#F9CB9C', '#C9B6F2', '#F4B6C8', '#B8E08A', '#A9C7F5', '#E8D3A6', '#D0D5DA'];
-var NAMES = ['Pre-construction', 'Shop Drawing', 'Material Lead time', 'Mockup', 'Construction', 'Punchlist', 'Closeout'];
+var NAMES = ['Pre-construction', 'Shop Drawing', 'Mockup', 'Construction', 'Punchlist', 'Closeout'];
 var NEW_JOB_STEPS = [
   { name: 'Pre-construction', kind: 'Office', on: true }, { name: 'Shop Drawing', kind: 'Office', on: false },
-  { name: 'Material Lead time', kind: 'Lead time', on: false }, { name: 'Construction', kind: 'Field', on: true },
+  { name: 'Construction', kind: 'Field', on: true },
   { name: 'Punchlist', kind: 'Field', on: true }, { name: 'Closeout', kind: 'Office', on: false }
 ];
 var RANGES = [['3m', '3 months', 13], ['6m', '6 months', 26], ['1y', '1 year', 52], ['2y', '2 years', 104], ['all', 'Everything', 0]];
@@ -817,7 +819,7 @@ function normData(raw) {
   var S = raw.settings || {};
   var d = {
     jobs: (raw.jobs || []).map(function (j) {
-      return { id: str(j.id), name: str(j.name).trim(), pm: str(j.pm).trim(), status: normStatus(j.status), notes: str(j.notes), sort: numOr(j.sort, 0), _row: +j._row || 0 };
+      return { id: str(j.id), jobNo: str(j.jobNo).trim(), name: str(j.name).trim(), pm: str(j.pm).trim(), status: normStatus(j.status), notes: str(j.notes), sort: numOr(j.sort, 0), _row: +j._row || 0 };
     }).filter(function (j) { return j.id; }),
     activities: (raw.activities || []).map(function (a) {
       var o = { id: str(a.id), jobId: str(a.jobId), name: str(a.name).trim(), kind: normKind(a.kind), start: isIso(a.start) ? a.start : '', end: isIso(a.end) ? a.end : '',
@@ -983,6 +985,11 @@ function attention(m, d, jobs) {
   Object.keys(m.tot).forEach(function (w) { var x = dn(w); if (x > last) last = x; });
   for (var w = m.thisWk; w <= last; w += 7) { var n = m.tot[isoDn(w)] || 0, c = capOf(w, d); if (n > c) A.over.push({ w: w, n: n, cap: c }); }
   if (m.orphanCrew) A.checks.push({ kind: 'orphan', n: m.orphanCrew });
+  var nos = {};
+  d.jobs.forEach(function (j) { var k = keyOf(j.jobNo); if (k) (nos[k] = nos[k] || []).push(j); });
+  Object.keys(nos).forEach(function (k) { if (nos[k].length > 1) A.checks.push({ kind: 'dupno', jobs: nos[k] }); });
+  var leads = d.activities.filter(function (a) { return a.kind === 'Lead time'; }).length;
+  if (leads) A.checks.push({ kind: 'lead', n: leads });
   if (d.offDay.length) A.checks.push({ kind: 'offday', n: d.offDay.length });
   A.count = A.behind.length + A.start.length + A.nocrew.length + A.over.length + A.checks.length;
   return A;
@@ -1244,6 +1251,7 @@ function renderPlates(job) {
   var el = $('#plates');
   if (!job || !state.ready) { el.innerHTML = ''; return; }
   var J = model().job[job.id], h = '';
+  if (job.jobNo) h += '<span class="plate"><span class="k">Job No.</span> <span class="v">' + esc(job.jobNo) + '</span></span> ';
   h += '<span class="plate"><span class="k">PM</span> <span class="v">' + esc(job.pm || 'None') + '</span></span> ';
   if (job.status !== 'Active') h += '<span class="plate"><span class="k">Status</span> <span class="v">' + esc(job.status) + '</span></span> ';
   if (J && J.s !== null) h += '<span class="plate"><span class="k">Dates</span> <span class="v">' + esc(fmtRange(J.s, J.e)) + '</span></span> ';
@@ -1372,7 +1380,7 @@ function viewLoading() {
 /* =========================================================== jobs shown on the schedule */
 function jobMatches(j, q, m) {
   if (!q) return true;
-  var hay = [j.name, j.pm, j.notes].concat(m.job[j.id].acts.map(function (x) { return x.a.name; })).join(' ').toLowerCase();
+  var hay = [j.jobNo, j.name, j.pm, j.notes].concat(m.job[j.id].acts.map(function (x) { return x.a.name; })).join(' ').toLowerCase();
   return q.split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; });
 }
 function sortJobs(list, how, m) {
@@ -1447,7 +1455,7 @@ function viewSchedule() {
     STATUS.map(function (s) { return '<button type="button" class="fchip" data-action="st-filter" data-k="' + esc(s) + '" aria-pressed="' + !!u.st[s] + '">' + esc(s) + ' <span class="n">' + (stCount[s] || 0) + '</span></button>'; }).join('') +
     '<button type="button" class="fchip" data-action="undated" aria-pressed="' + !!u.undated + '" title="Activities with no dates yet, such as Punchlist and Closeout">No dates <span class="n">' + undated + '</span></button>' +
     '</div></div><div class="fline show-s"><span class="flabel">Order</span>' + sortSelect('sortSel2', 'sel') + '</div>' +
-    '<div class="fline grow"><input type="search" class="search" id="qSearch" placeholder="Find a job, activity or PM" value="' + esc(u.q) + '" autocomplete="off" aria-label="Find"></div></div>';
+    '<div class="fline grow"><input type="search" class="search" id="qSearch" placeholder="Find a job, job number, activity or PM" value="' + esc(u.q) + '" autocomplete="off" aria-label="Find"></div></div>';
   if (!jobs.length) {
     h += '<p class="gnote">' + (state.data.jobs.length ? 'No job matches these filters.' : 'No jobs yet.') + '</p></section>';
     return h;
@@ -1456,7 +1464,8 @@ function viewSchedule() {
   return h;
 }
 function legendHtml() {
-  return '<div class="legend"><span><i class="lg"></i>Field work</span><span><i class="lg lead"></i>Lead time</span><span><i class="lg office"></i>Office</span>' +
+  var lead = state.data.activities.some(function (a) { return a.kind === 'Lead time'; });
+  return '<div class="legend"><span><i class="lg"></i>Field work</span>' + (lead ? '<span><i class="lg lead"></i>Lead time</span>' : '') + '<span><i class="lg office"></i>Office</span>' +
     '<span><i class="lg ms"></i>Milestone</span><span><i class="lg out"></i>Crew outside the dates</span><span><i class="lg now"></i>This week</span><span><i class="lg today"></i>Today</span>' +
     '<span class="hide-s">Numbers are workers that week. Tap a week to change its crew.</span></div>';
 }
@@ -1770,7 +1779,7 @@ function viewJobs() {
   d.jobs.forEach(function (j) { if (jobMatches(j, q, m)) { var k = j.pm ? keyOf(j.pm) : '~'; counts[k] = (counts[k] || 0) + 1; } });
   var list = d.jobs.filter(function (j) { return jobMatches(j, q, m) && (!u.jpm || (u.jpm === '~' ? !j.pm : keyOf(j.pm) === u.jpm)); });
   sortJobs(list, 'order', m);
-  h += '<section class="card"><div class="toolbar"><div class="grp" style="flex:1 1 260px"><input type="search" class="search" id="jSearch" placeholder="Find a job, activity or PM" value="' + esc(u.jq) + '" autocomplete="off"></div>' +
+  h += '<section class="card"><div class="toolbar"><div class="grp" style="flex:1 1 260px"><input type="search" class="search" id="jSearch" placeholder="Find a job, job number, activity or PM" value="' + esc(u.jq) + '" autocomplete="off"></div>' +
     (canEdit() ? '<div class="grp"><button type="button" class="btn primary" data-action="new-job">' + ICON.plus + 'New job</button></div>' : '') + '</div>' +
     '<div class="filters"><div class="frow"><span class="flabel">PM</span><div class="fchips scroll">' + pmChips('jpm-filter', u.jpm, counts) + '</div></div></div></section>';
   var groups = [['Active', 'Active'], ['On hold', 'On hold'], ['Complete', 'Complete']];
@@ -1797,7 +1806,8 @@ function jobCard(j, m) {
   var late = J.acts.filter(function (x) { return x.st === 'late'; }).length;
   if (late && j.status === 'Active') bits.push('<span class="pill over">' + late + ' past ' + plural(late, 'its end', 'their end') + '</span>');
   return '<button type="button" class="pcard' + (j.status === 'Complete' ? ' closed' : '') + '" data-action="open-job" data-id="' + esc(j.id) + '" style="' + pmVars(j.pm) + '">' +
-    '<div class="top"><span class="who">' + esc(j.pm || 'No PM') + '</span>' + (j.status === 'On hold' ? '<span class="pill warn">On hold</span>' : '') + '</div>' +
+    '<div class="top"><span class="who">' + esc(j.pm || 'No PM') + '</span>' + (j.jobNo || j.status === 'On hold' ? '<span class="topr">' + (j.jobNo ? '<span class="jno">' + esc(j.jobNo) + '</span>' : '') +
+      (j.status === 'On hold' ? '<span class="pill warn">On hold</span>' : '') + '</span>' : '') + '</div>' +
     '<div class="name">' + esc(j.name) + '</div>' + nowTxt +
     '<div class="row"><span>' + (J.s !== null ? 'Dates' : 'Activities') + '</span><b>' + esc(J.s !== null ? fmtRange(J.s, J.e) : String(J.count)) + '</b></div>' +
     '<div class="foot"><span>' + J.done + ' of ' + J.count + ' done</span>' + (J.undated ? '<span>' + J.undated + ' without dates</span>' : '') + bits.join('') + '</div></button>';
@@ -1824,6 +1834,11 @@ function attnRow(k, it, m) {
     else if (it.kind === 'reversed') { t = jobName(x) + ': ' + x.a.name; s = 'Ends before it starts'; }
     else if (it.kind === 'bad') { t = jobName(x) + ': ' + x.a.name; s = Object.keys(x.a._bad).map(function (kk) { return (kk === 'start' ? 'Start' : 'End') + ' in the sheet is "' + x.a._bad[kk] + '", which isn\'t a date'; }).join('; '); }
     else if (it.kind === 'pm') return '<button type="button" class="rowbtn arow" data-action="open-job-settings" data-id="' + esc(it.J.j.id) + '"><span><span class="t">' + esc(it.J.j.name) + '</span><span class="s">PM "' + esc(it.J.j.pm) + '" isn\'t on the PM list, so it has no color</span></span><span class="r"></span></button>';
+    else if (it.kind === 'dupno') return '<button type="button" class="rowbtn arow" data-action="open-job-settings" data-id="' + esc(it.jobs[1].id) + '"><span><span class="t">Job No. ' +
+      esc(it.jobs[0].jobNo) + ' is on ' + it.jobs.length + ' jobs</span><span class="s">' + esc(it.jobs.map(function (j) { return j.name; }).join(', ')) +
+      '. The Project Tracker can\'t tell which one is its job: give each its own number.</span></span><span class="r"></span></button>';
+    else if (it.kind === 'lead') return '<button type="button" class="rowbtn arow" data-action="tab" data-tab="options"><span><span class="t">' + it.n + ' lead ' +
+      plural(it.n, 'time is', 'times are') + ' still on the schedule</span><span class="s">Lead times now go in the Project Tracker\'s Procurement page. Bring them in there, then remove them here (Settings).</span></span><span class="r"></span></button>';
     else if (it.kind === 'orphan') return '<div class="rowbtn"><span class="t">' + it.n + ' crew ' + plural(it.n, 'week belongs', 'weeks belong') + ' to no activity</span><span class="s">Rows on the Crew tab whose Activity ID isn\'t on the Activities tab. They still count in the weekly workforce.</span></div>';
     else if (it.kind === 'offday') return '<div class="rowbtn"><span class="t">' + it.n + ' crew ' + plural(it.n, 'row is', 'rows are') + ' dated on a day other than Monday</span><span class="s">The app counts them in that Monday\'s week; the sheet fixes the dates the next time it loads.</span></div>';
     return '<button type="button" class="rowbtn arow" data-action="open-act" data-id="' + esc(x.a.id) + '"><span><span class="t">' + esc(t) + '</span><span class="s">' + esc(s) + '</span></span><span class="r"></span></button>';
@@ -1886,6 +1901,13 @@ function viewJobChanges(j) {
   });
   return h + '</section>';
 }
+/** True when the sheet's script is known and older than v. */
+function scriptBefore(v) { var s = state.server && state.server.version; return !!s && verCmp(s, v) < 0; }
+/** Another job with this job number, or null (case and spaces ignored). */
+function jobNoTaken(no, id) {
+  var k = keyOf(no);
+  return k ? state.data.jobs.filter(function (x) { return x.id !== id && keyOf(x.jobNo) === k; })[0] || null : null;
+}
 function viewJobSettings(j) {
   var edit = canEdit(), m = model(), J = m.job[j.id], d = state.data;
   var order = sortJobs(d.jobs.slice(), 'order', m), idx = order.indexOf(j);
@@ -1907,6 +1929,10 @@ function viewJobSettings(j) {
 function jobFields(j, dis, prefix) {
   var d = state.data, pms = d.pms.map(function (p) { return p.name; });
   return fieldHtml({ prefix: prefix, name: 'name', label: 'Job', value: j.name, full: true, disabled: dis }) +
+    (scriptBefore('1.2.0') ? fieldHtml({ prefix: prefix, name: 'jobNo', label: 'Job No.', value: j.jobNo || '', disabled: true,
+      help: 'Update the script in the Google Sheet to 1.2 first (the note at the top): the older script doesn\'t keep a Job No.' }) :
+    fieldHtml({ prefix: prefix, name: 'jobNo', label: 'Job No.', value: j.jobNo || '', disabled: dis, placeholder: 'As in the Project Tracker',
+      help: 'The Project Tracker\'s job number. The tracker takes this job\'s construction start from here.' })) +
     fieldHtml({ prefix: prefix, name: 'pm', label: 'PM', value: j.pm, list: pms, disabled: dis, placeholder: 'Pick or type', help: pms.length ? '' : 'Add PMs in Settings to give them colors' }) +
     fieldHtml({ prefix: prefix, name: 'status', label: 'Status', type: 'select', options: STATUS, value: j.status, disabled: dis, help: 'Complete jobs drop off the schedule until you show them' }) +
     fieldHtml({ prefix: prefix, name: 'notes', label: 'Notes', type: 'textarea', value: j.notes, full: true, disabled: dis });
@@ -1960,8 +1986,63 @@ function viewSettings() {
     }).join('');
   });
   if (!hol.length) h += '<p class="empty">No holidays yet.' + (edit ? ' Tap <b>Refresh</b> for ' + plan.y0 + ' and ' + plan.y1 + '.' : '') + '</p>';
-  h += '</section></div></div></div>';
+  h += '</section>' + leadTimesCard() + '</div></div></div>';
   return h;
+}
+/** The lead times still on the schedule. They belong to the Project Tracker now (each job's Procurement page, which
+    brings them in from this sheet); once they're there, this removes them here. */
+function leadOnes() {
+  var m = model();
+  return state.data.activities.filter(function (a) { return a.kind === 'Lead time'; }).map(function (a) { return m.act[a.id]; }).filter(Boolean)
+    .sort(function (x, y) { return cmpNat((findJob(x.a.jobId) || {}).name || '', (findJob(y.a.jobId) || {}).name || '') || ((x.s === null ? 1e9 : x.s) - (y.s === null ? 1e9 : y.s)); });
+}
+function leadLine(x) {
+  var j = findJob(x.a.jobId);
+  return '<div class="lrow static"><span class="n" style="min-width:0"></span><span><span class="t">' + esc((j ? j.name + ': ' : '') + x.a.name) + '</span>' +
+    '<span class="s" style="display:block">' + esc((j && j.jobNo ? 'Job No. ' + j.jobNo : 'No job number') + ' · ' + (x.s !== null ? fmtRange(x.s, x.e) : 'no dates')) + '</span></span><span></span></div>';
+}
+function leadTimesCard() {
+  var list = leadOnes();
+  if (!list.length) return '';
+  var noNo = list.filter(function (x) { var j = findJob(x.a.jobId); return !j || !j.jobNo; }).length;
+  return '<section class="card" id="leadCard"><div class="card-head"><div><h2>Lead times</h2><p>' + list.length + ' lead ' + plural(list.length, 'time is', 'times are') +
+    ' still on the schedule. Lead times now go in the Project Tracker: on each job\'s <b>Procurement</b> page, <b>Bring them in</b> copies them from this sheet. ' +
+    'Remove them here once they\'re there.</p></div></div>' +
+    (noNo ? '<p class="form-note warn" style="margin:0 0 8px">' + noNo + ' of them ' + plural(noNo, 'is on a job', 'are on jobs') + ' with no job number, so the tracker can\'t find ' +
+      plural(noNo, 'it', 'them') + '. Give those jobs their Job No. first.</p>' : '') +
+    list.slice(0, 6).map(leadLine).join('') + (list.length > 6 ? '<p class="muted" style="margin:6px 0 0;font-size:13px">and ' + (list.length - 6) + ' more</p>' : '') +
+    (canEdit() ? '<div class="btnrow" style="margin-top:10px"><button type="button" class="btn danger" data-action="remove-leads">Remove the lead times</button></div>' : '') + '</section>';
+}
+function formRemoveLeads() {
+  var list = leadOnes();
+  if (!list.length) return;
+  var withCrew = list.filter(function (x) { return x.total > 0; }), ww = withCrew.reduce(function (t, x) { return t + x.total; }, 0);
+  var body = '<p class="form-note warn">Bring them into the Project Tracker first: each job\'s <b>Procurement</b> page reads them from this sheet. Once removed here, ' +
+    'the tracker can\'t find them. Their crews and date changes go with them. <b>Undo</b> puts it all back for a few seconds afterwards.</p>' +
+    (withCrew.length ? '<p class="form-note warn">' + withCrew.length + ' of them ' + plural(withCrew.length, 'has', 'have') + ' a crew entered (' + fmtN(ww) + ' ' +
+      plural(ww, 'worker-week') + '). ' + plural(withCrew.length, 'It goes', 'They go') + ' too, and the weekly workforce drops by that.</p>' : '') +
+    '<div style="grid-column:1/-1">' + list.map(leadLine).join('') + '</div>';
+  openModal({
+    title: 'Remove ' + list.length + ' lead ' + plural(list.length, 'time'), body: body, submit: 'Remove ' + list.length,
+    onSubmit: function () {
+      var ops = [], undo = [];
+      list.forEach(function (x) {
+        ops.push(del('activities', x.a.id));
+        undo.push(add('activities', { id: x.a.id, jobId: x.a.jobId, name: x.a.name, kind: x.a.kind, start: x.a.start, end: x.a.end,
+          pct: x.a.pct === null ? '' : x.a.pct, notes: x.a.notes, sort: x.a.sort }));
+        if (Object.keys(x.crew).length) undo.push(crewOp(x.a.id, Object.assign({}, x.crew), true));
+        state.data.changes.forEach(function (c) {   // the script takes their date-change log with them; Undo puts it back
+          if (c.activityId !== x.a.id) return;
+          var row = {};
+          Object.keys(c).forEach(function (k) { if (k.charAt(0) !== '_') row[k] = c[k]; });
+          undo.push(add('changes', row));
+        });
+      });
+      closeModal(true);
+      commit(ops, list.length + ' lead ' + plural(list.length, 'time') + ' removed', undo);
+      return false;
+    }
+  });
 }
 function previewCard() {
   return '<section class="card" id="connCard"><div class="card-head"><div><h2>Preview</h2><p>This copy runs inside Claude and keeps your changes in this browser only.</p></div></div>' +
@@ -2040,8 +2121,9 @@ function formActivity(aid, jobId) {
   var x = a ? m.act[a.id] : null, isNew = !a;
   var cur = a || { id: '', jobId: j.id, name: '', kind: 'Field', start: '', end: '', pct: null, notes: '' };
   var crewN = x ? x.weeks.length : 0, wk = x && x.s !== null && x.e > x.s ? fmtN(weeksOf(x.s, x.e)) : '';
-  var body = fieldHtml({ name: 'name', label: 'Activity', value: cur.name, full: true, list: m.names, placeholder: 'Construction, Shop Drawing, Material Lead time...' }) +
-    fieldHtml({ name: 'kind', label: 'Type', type: 'select', value: cur.kind, options: KINDS.map(function (k) { return { value: k.key, label: k.opt }; }), full: true, help: '' }) +
+  var body = fieldHtml({ name: 'name', label: 'Activity', value: cur.name, full: true, list: m.names, placeholder: 'Construction, Shop Drawing, Mockup...' }) +
+    fieldHtml({ name: 'kind', label: 'Type', type: 'select', value: cur.kind, full: true, help: '',
+      options: KINDS.filter(function (k) { return !k.old || k.key === cur.kind; }).map(function (k) { return { value: k.key, label: k.opt }; }) }) +
     '<div class="fields three" style="grid-column:1/-1">' +
     fieldHtml({ name: 'start', label: 'Start', type: 'date', value: cur.start }) +
     fieldHtml({ name: 'end', label: 'End', type: 'date', value: cur.end }) +
@@ -2066,7 +2148,12 @@ function formActivity(aid, jobId) {
     onMount: function (f) {
       var kindTouched = !isNew;
       $('#f_kind', f).addEventListener('change', function () { kindTouched = true; });
-      $('#f_name', f).addEventListener('input', function () { if (!kindTouched) $('#f_kind', f).value = guessKind($('#f_name', f).value); });
+      $('#f_name', f).addEventListener('input', function () {
+        var nm = $('#f_name', f).value;
+        if (!kindTouched) $('#f_kind', f).value = guessKind(nm);
+        // lead times live in the Project Tracker now
+        setHint(f, 'name', /lead\s*time/i.test(nm) ? 'Lead times go in the Project Tracker now: the job\'s Procurement page.' : '', /lead\s*time/i.test(nm) ? 'warn' : '');
+      });
       var sync = function (src) {
         var s = dn($('#f_start', f).value), e = dn($('#f_end', f).value), wkEl = $('#f_weeks', f);
         var n = numIn(wkEl.value), hasN = n !== '' && !isNaN(n) && n >= 0;
@@ -2255,7 +2342,7 @@ function formCapacity(w) {
 /* ----- a job: new, or moved */
 function formNewJob() {
   var d = state.data, u = state.ui, pm = u.pm && u.pm !== '~' ? (d.pms.filter(function (p) { return keyOf(p.name) === u.pm; })[0] || {}).name : '';
-  var j = { name: '', pm: pm || '', status: 'Active', notes: '' };
+  var j = { jobNo: '', name: '', pm: pm || '', status: 'Active', notes: '' };
   var body = jobFields(j, false, 'f_') +
     '<div class="field full"><span class="label">Activities to start with</span><div style="display:grid;gap:6px;margin-top:2px">' +
     NEW_JOB_STEPS.map(function (s, i) { return checkHtml('step' + i, esc(s.name) + ' <span class="muted" style="font-size:13px">' + esc(kindOf(s.kind).label) + '</span>', s.on); }).join('') + '</div>' +
@@ -2266,8 +2353,10 @@ function formNewJob() {
       var v = formValues(f);
       if (!v.name) return 'Give the job a name.';
       if (d.jobs.some(function (x) { return keyOf(x.name) === keyOf(v.name); })) return 'There is already a job called "' + v.name + '".';
+      var twin = jobNoTaken(v.jobNo, null);
+      if (twin) return 'Job No. ' + v.jobNo + ' is already on "' + twin.name + '". Each job needs its own.';
       var id = uid('j'), sort = d.jobs.length ? Math.max.apply(null, d.jobs.map(function (x) { return x.sort; })) + 1 : 1;
-      var ops = [add('jobs', { id: id, name: v.name, pm: v.pm, status: v.status, notes: v.notes, sort: sort })], n = 0;
+      var ops = [add('jobs', { id: id, jobNo: v.jobNo, name: v.name, pm: v.pm, status: v.status, notes: v.notes, sort: sort })], n = 0;
       NEW_JOB_STEPS.forEach(function (s, i) { if (v['step' + i]) ops.push(add('activities', { id: uid('a'), jobId: id, name: s.name, kind: s.kind, start: '', end: '', pct: '', notes: '', sort: ++n })); });
       closeModal(true);
       commit(ops, '"' + v.name + '" added');
@@ -2332,8 +2421,10 @@ function saveJob(f) {
   var v = formValues(f), err = $('#jobErr');
   if (!v.name) { err.textContent = 'Give the job a name.'; return; }
   if (state.data.jobs.some(function (x) { return x.id !== id && keyOf(x.name) === keyOf(v.name); })) { err.textContent = 'There is already a job called "' + v.name + '".'; return; }
+  var twin = jobNoTaken(v.jobNo, id);
+  if (twin) { err.textContent = 'Job No. ' + v.jobNo + ' is already on "' + twin.name + '". Each job needs its own.'; return; }
   err.textContent = '';
-  var row = { name: v.name, pm: v.pm, status: v.status, notes: v.notes }, patch = {};
+  var row = { jobNo: v.jobNo, name: v.name, pm: v.pm, status: v.status, notes: v.notes }, patch = {};
   Object.keys(row).forEach(function (k) { if (String(j[k]) !== String(row[k])) patch[k] = row[k]; });
   if (!Object.keys(patch).length) { toast('Nothing changed'); return; }
   commit([upd('jobs', id, patch)], 'Job saved', [upd('jobs', id, before(j, patch))]);
@@ -2744,6 +2835,7 @@ document.addEventListener('click', function (e) {
   else if (a === 'grid-clear') { $$('.wcell input').forEach(function (inp2) { inp2.value = ''; }); var f2 = $('#modalForm'); if (f2._sum) f2._sum(); }
   else if (a === 'swatch') { $('#f_color').value = el.dataset.v; $('#f_pick').value = el.dataset.v.toLowerCase(); $$('.swatches button').forEach(function (b) { b.setAttribute('aria-pressed', String(b === el)); }); }
   else if (a === 'new-pm') formPM(null);
+  else if (a === 'remove-leads') formRemoveLeads();
   else if (a === 'edit-pm') formPM(el.dataset.id);
   else if (a === 'refresh-holidays') formRefreshHolidays();
   else if (a === 'new-holiday') formHoliday(null);
